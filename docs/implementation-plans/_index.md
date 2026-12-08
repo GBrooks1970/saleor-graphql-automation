@@ -1,7 +1,17 @@
+---
+version: 10
+created: 2026-10-16T12:05Z
+updated: 2026-12-08T19:48Z
+project: saleor-graphql-automation
+type: implementation-plan-index
+language: en-GB
+---
+
 # Implementation plans
 
 | Item | Plan | Status |
 |---|---|---|
+| LIFECYCLE-P7-B1 | [Development workflow v1](2026-12-08_lifecycle-p7-b1-workflow.md) | approved by the project owner on 2026-12-08. Delivery pending. |
 | SGR-MAINT-02 | [Dependency compatibility remediation](2026-11-03_sgr-maint-02-dependency-compatibility.md) | Stage A HIGH remediation implemented and locally verified (2026-11-03); draft PR awaiting owner review; Stage B MODERATE Cucumber 13 option remains separate |
 | SGR-MAINT-01 | [Withdrawn braces advisory records](2026-11-01_withdrawn-braces-records.md) | Merged in PR #24 (`2449d7d`, 2026-11-02); exact-main CI passed |
 | TRIAGE-07 | [Typed Cucumber World and Task boundaries](2026-10-15_triage-07-typed-world.md) | Merged in PR #18; exact-main CI passed |
