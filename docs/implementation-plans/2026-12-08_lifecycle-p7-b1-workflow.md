@@ -1,15 +1,18 @@
 ---
 version: 1
 created: 2026-12-08T19:48Z
-updated: 2026-12-08T19:52Z
+updated: 2026-12-08T20:08Z
 project: saleor-graphql-automation
 type: implementation-plan
 item: LIFECYCLE-P7-B1
-status: in-progress
+status: implemented
 approved: "2026-12-08"
 approved-by: project owner
 merge-authority: owner
-delivered: in-progress
+delivered: "2026-12-08"
+delivered-by: project owner
+pull-request: https://github.com/GBrooks1970/saleor-graphql-automation/pull/27
+merge-commit: 61e4282a9ac7dd25248270d3739f59e3faa8b9b6
 language: en-GB
 ---
 
@@ -81,3 +84,21 @@ Both profiles started and closed a local service. All 56 unit and 35 contract
 tests passed, including both schema controls. Smoke safety passed and the
 report check confirmed 3 smoke and 9 API scenarios. Live work was excluded.
 Review PR checks, obtain the owner merge decision and verify main and Pages.
+
+### Verified delivery on 8 December 2026
+
+The owner confirmed integration. [#27](https://github.com/GBrooks1970/saleor-graphql-automation/pull/27)
+merged at 20:04:20 UTC. The main tree at `61e4282` matches reviewed head `253171d`.
+The [main workflow](https://github.com/GBrooks1970/saleor-graphql-automation/actions/runs/48149481217)
+passed. An isolated export of the merged tree resolved all 17 new link
+occurrences with exact case. Both navigation defects failed as expected,
+both repairs passed and the proposal and replacement rehearsal passed.
+
+The embedded service ran both profiles. All 56 unit tests and 35 contract
+tests passed, including both schema controls. Smoke safety and report checks
+passed. Pages deployed the verified reports. The [published landing page](https://gbrooks1970.github.io/saleor-graphql-automation/)
+reported nine API and three smoke scenarios. Both report links returned HTTP
+200. No live target, seed or monitor change was required.
+
+The install reported two moderate advisories. Dependencies stayed unchanged.
+The documentation scope is complete.
