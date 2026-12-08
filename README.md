@@ -10,6 +10,51 @@ Fourteenth portfolio project (`P-12`) demonstrating enterprise-grade GraphQL aut
 
 ---
 
+## Development Workflow
+
+Use the [features](features/) for behaviour and the [pinned schema](schema/saleor-3.23.graphql)
+for the API contract. Check the [decision register](docs/decision-register.md).
+Keep maintenance decisions separate from feature work. Preserve the read-only smoke profile.
+
+Use the [project contract](docs/project-contract.md) for local rules and gates.
+An engineer or agent starting, resuming or delegating work should answer these questions.
+
+  - **Which item is current?** Reconcile the [backlog](docs/backlog.md), branch,
+    open PRs, latest handover and [plan index](docs/implementation-plans/_index.md).
+    Resolve conflicting evidence first.
+  - **Does it need a design?** Plan every substantive change, including documentation
+    policy and dependencies. Within existing authority, investigation, planning,
+    meaning-preserving typos, factual status updates and routine records are exempt.
+    Record the reason. Keep local checks and publication rules.
+  - **Who approved this version?** Use the [template](docs/templates/implementation-plan.template.md).
+    Save and index the design, present it in full and stop. Record explicit owner approval
+    for that version. Commit the approved plan and index before implementation.
+    Ask the maintainer for missing evidence. Keep confidential material private.
+  - **May work continue?** Check the item, version, scope and approval commit each time.
+    A worklist alone is insufficient. Stop on missing, stale or superseded authority.
+    Respect blocked, deferred, rejected and cancelled decisions.
+    Present material changes as a linked revision for fresh approval. Unattended
+    workers must report blockers and skip dependent work.
+
+For the [deterministic gate](.github/workflows/ci.yml), use Node 24 with
+`SALEOR_GRAPHQL_URL` unset in the test process. Run `npm ci` then `npm run verify`. Confirm the embedded service,
+type and unit checks, smoke safety, both schema controls, API scenarios and report
+validation. Verify applicable Pages publication on main.
+
+The [live procedure](docs/live-sut-validation.md) is separate. Check the target and
+Docker storage before any live work. Obtain specific authority for live mutations,
+seeding and external environments. Never run checkout as smoke.
+
+Work on a branch. Report passed, failed, blocked and skipped checks against the
+tested revision.
+Open a draft PR within authority. The owner decides each merge separately. Verify the
+resulting commit and CI before recording delivery. Append the actual outcome and any
+differences to the plan. Reconcile the index and affected records.
+
+For handover, cite the revision, [implementation logs](docs/implementation-logs/),
+[walkthroughs](docs/walkthroughs/) and outstanding evidence. State the next permitted
+action and any decision the owner still needs to make.
+
 ## Key Features
 
 1. **Screenplay Pattern with Serenity/JS:** Modular, user-centric actors (`Guest`, `Customer`, `Admin`) equipped with a typed `CallGraphQL` Ability that manages headers, JWT Bearer tokens, query variables, and typed error responses.
