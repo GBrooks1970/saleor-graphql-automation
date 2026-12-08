@@ -1,15 +1,15 @@
 ---
 version: 1
 created: 2026-12-08T19:48Z
-updated: 2026-12-08T19:48Z
+updated: 2026-12-08T19:52Z
 project: saleor-graphql-automation
 type: implementation-plan
 item: LIFECYCLE-P7-B1
-status: approved
+status: in-progress
 approved: "2026-12-08"
 approved-by: project owner
 merge-authority: owner
-delivered: pending
+delivered: in-progress
 language: en-GB
 ---
 
@@ -71,4 +71,13 @@ when needed. A local summary cannot grant permission for a different change.
 
 ## Outcome
 
-Pending.
+### 8 December 2026
+
+The local approval record is in `9fe20c7`. The README and template now
+describe the workflow. Delivery remains open.
+
+With the endpoint unset, the locked install and verification passed on Node 24.
+Both profiles started and closed a local service. All 56 unit and 35 contract
+tests passed, including both schema controls. Smoke safety passed and the
+report check confirmed 3 smoke and 9 API scenarios. Live work was excluded.
+Review PR checks, obtain the owner merge decision and verify main and Pages.
