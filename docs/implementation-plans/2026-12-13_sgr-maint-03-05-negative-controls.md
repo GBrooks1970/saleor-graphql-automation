@@ -1,12 +1,14 @@
 ---
 version: 1
 created: 2026-12-13T14:36Z
-updated: 2026-12-13T14:36Z
+updated: 2026-12-13T21:06Z
 project: saleor-graphql-automation
 type: implementation-plan
 item: SGR-MAINT-03, SGR-MAINT-04, SGR-MAINT-05
-status: proposed
-approved: in-progress
+status: approved
+approved: "2026-12-13"
+approved-by: project owner
+merge-authority: owner
 delivered: pending
 language: en-GB
 ---
@@ -129,7 +131,13 @@ and the documentation. No baseline, feature or dependency changes.
 
 ## Owner authorisation
 
-Pending.
+Approved on 2026-12-13 by the project owner, after the decisions were explained:
+
+> Approve as recommended
+
+  - **Scope:** plan v1 as written, with D1 (a), D2 (a), D3 (a) and D4 (a).
+  - **Merge authority:** not given. Each PR, this plan's included, waits for the owner's
+    instruction to merge.
 
 ## Outcome
 
