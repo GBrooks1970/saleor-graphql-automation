@@ -1,7 +1,7 @@
 # Canonical Project Backlog: saleor-graphql-automation
 
-**Current Version:** v12 (two unauthorised LOW candidates added from portfolio reviews; nothing else changed)
-**Last Updated:** 2026-12-12
+**Current Version:** v13 (one more unauthorised candidate, SGR-MAINT-05, added from P-15 batch 2; nothing else changed). v12 added two unauthorised LOW candidates from portfolio reviews.
+**Last Updated:** 2026-12-13
 **Project:** Fourteenth Portfolio Project (P-12) — Saleor GraphQL Automation  
 **Repository:** `GBrooks1970/saleor-graphql-automation`  
 
@@ -143,6 +143,7 @@ This section retains the 18 October observations. The dated reconciliation in se
 | SGR-MAINT-02 | Review compatible remediation for the current dependency audit findings | Stage A HIGH remediation delivered 2026-11-03 (`0 HIGH`, `3 MODERATE` remaining); Stage B Cucumber 13 MODERATE option open for separate decision | MEDIUM |
 | SGR-MAINT-03 | Fail the smoke-safety check when it finds no scenarios | Candidate, added 2026-12-12; not started or authorised | LOW |
 | SGR-MAINT-04 | Check GraphQL response shapes instead of casting `response.json()` | Candidate, added 2026-12-12; not started or authorised | LOW |
+| SGR-MAINT-05 | Prove the schema contract check fails on a missing or malformed baseline | Candidate, added 2026-12-13; not started or authorised | MEDIUM |
 
 ### SGR-MAINT-01: withdrawn braces advisory records
 
@@ -175,6 +176,20 @@ Source: the portfolio [green-hid-the-truth report](https://github.com/GBrooks197
 
 `features/support/hooks.ts` (line 50) casts `res.json()` to `{ data?: { shop?: { name?: string } } }`, and `scripts/check-schema-contract.ts` (line 88) casts `response.json()` to `{ data?: any; errors?: any[] }`, without checking the shape. A changed or error response would be read as if it matched. Suggested: a schema check at each boundary (for example a small runtime schema; `zod` is present only as a pinned transitive override today), with tests that feed a malformed response and expect a clear failure.
 
+### SGR-MAINT-05: schema contract check untested with a bad baseline (candidate)
+
+**Status: Candidate, added 2026-12-13. Not started and not authorised; it needs an implementation plan and owner approval first. Priority: MEDIUM.**
+Source: the portfolio [verdict-script survey](https://github.com/GBrooks1970/test-automation-portfolio/blob/main/portfolio-docs/PORTFOLIO_VERDICT_SCRIPT_NEGATIVE_CONTROLS_SURVEY_2026-12-12.md) (P-15), read at `bb883b5` and re-checked at `c6805d0`, routed under the owner-approved [batch 2 plan](https://github.com/GBrooks1970/test-automation-portfolio/blob/main/docs/implementation-plans/2026-12-12_p15-phase1-batch2-sort-remaining-rows.md).
+
+`scripts/check-schema-contract.ts` (`check:schema`, `check:schema:live`) is well tested on the live side: an unreachable endpoint, HTTP 503, GraphQL errors, non-JSON and an empty `__schema` all fail closed. Two paths are not:
+
+- **A missing or malformed baseline.** No test feeds the check an absent, empty or unparseable baseline file and expects failure.
+- **Offline mode.** It compares the baseline with itself, so it exits 0 whatever the schema is, and cannot detect drift. Its green says only that the baseline file parses.
+
+Suggested: a test for each bad-baseline case, and either make offline mode compare against a second recorded schema or label its result as a parse check rather than a contract check. The unchecked `response.json()` cast in the same script is SGR-MAINT-04.
+
+The survey's other Saleor row not raised here, `scripts/wait-for-sut.ts`, was closed by owner decision: it is a readiness wait outside `verify`, not a verdict on evidence.
+
 ### Open backlog summary
 
 | Priority | Open items |
@@ -184,4 +199,4 @@ Source: the portfolio [green-hid-the-truth report](https://github.com/GBrooks197
 | LOW | 0 |
 | **Total outstanding** | **1** |
 
-Two unauthorised LOW candidates, SGR-MAINT-03 and SGR-MAINT-04, are listed in section 5; they are not counted as outstanding until the owner authorises them. All 14 roadmap items and seven TRIAGE items remain delivered. Actual failure-alert delivery is an explicit evidence limitation, not an authorised implementation item; settings inspection and successful scheduled runs do not establish receipt.
+Three unauthorised candidates, SGR-MAINT-03 and SGR-MAINT-04 (LOW) and SGR-MAINT-05 (MEDIUM), are listed in section 5; they are not counted as outstanding until the owner authorises them. All 14 roadmap items and seven TRIAGE items remain delivered. Actual failure-alert delivery is an explicit evidence limitation, not an authorised implementation item; settings inspection and successful scheduled runs do not establish receipt.
