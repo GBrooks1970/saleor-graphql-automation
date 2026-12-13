@@ -1,15 +1,18 @@
 ---
 version: 1
 created: 2026-12-13T14:36Z
-updated: 2026-12-13T21:10Z
+updated: 2026-12-13T21:31Z
 project: saleor-graphql-automation
 type: implementation-plan
 item: SGR-MAINT-03, SGR-MAINT-04, SGR-MAINT-05
-status: in-progress
+status: implemented
 approved: "2026-12-13"
 approved-by: project owner
 merge-authority: owner
-delivered: in-progress
+delivered: "2026-12-13"
+delivered-by: Claude Code under owner authority
+pull-request: https://github.com/GBrooks1970/saleor-graphql-automation/pull/33
+merge-commit: 61fc0cb342495c28675e993de98c21c03e648362
 language: en-GB
 ---
 
@@ -141,4 +144,21 @@ Approved on 2026-12-13 by the project owner, after the decisions were explained:
 
 ## Outcome
 
-Pending.
+Delivered 2026-12-13. The owner said "Merge both".
+
+| PR | Content | Merge commit | Merged (UTC) | Exact-main CI |
+|---|---|---|---|---|
+| [#31](https://github.com/GBrooks1970/saleor-graphql-automation/pull/31) | This plan and its approval record | `fa75730` | 21:29:48 | CI passed |
+| [#33](https://github.com/GBrooks1970/saleor-graphql-automation/pull/33) | Negative controls and fixes | `61fc0cb` | 21:30:01 | CI run 49166399502 passed: Verify (typecheck, unit, contract, smoke, BDD) and Publish living documentation |
+
+  - **Must-fail:** 8 new behavioural tests failed against the unchanged checks (4 smoke safety, 4 schema
+    contract). The shape guard tests could not load until the module existed, so the `hooks.ts` gap was
+    also shown directly: `123`, `{}` and `" "` were each accepted as a healthy shop name.
+  - **After the fix:** `npm run verify` exit 0 on Node 24.22.3. Unit 77/77 (18 suites, was 56/14),
+    contract 38/38 (7 suites, was 35/6), smoke safety 9 scenarios with 3 `@smoke` and 0 violations,
+    `check:reports` smoke=3, api=9.
+  - **Records:** [implementation log](../implementation-logs/2026-12-13_sgr-maint-03-05-negative-controls.md),
+    [walkthrough](../walkthroughs/2026-12-13_sgr-maint-03-05-negative-controls.md), ADR-011, backlog v15.
+  - **Deviations:** the implementation branch was stacked on the plan branch, so #33 carried the plan
+    commits until #31 merged. SGR-MAINT-04 proved smaller than its backlog entry: both paths already failed
+    closed on most bad shapes, and the one real gap was a truthy but wrong shop name.
