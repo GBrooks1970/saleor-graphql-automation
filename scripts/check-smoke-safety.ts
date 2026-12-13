@@ -9,6 +9,10 @@
  *    read-only queries and never invoke side-effecting GraphQL mutations (e.g. checkout, tokenCreate).
  *
  * Guarantees that the `smoke` profile is provably read-only against staging/demo environments.
+ *
+ * Fails closed on empty or unparsed input (SGR-MAINT-03): a missing features folder, no
+ * `.feature` files, a `.feature` file with no Feature, no scenarios at all, or no `@smoke`
+ * scenarios each count as a violation. An empty profile proves nothing, so it must not pass.
  */
 
 import fs from 'node:fs';
@@ -124,25 +128,47 @@ export function parseFeatureTags(content: string, filename: string): ScenarioTag
   }));
 }
 
+function hasFeature(content: string, filename: string): boolean {
+  const parser = new Parser(new AstBuilder(IdGenerator.uuid()), new GherkinClassicTokenMatcher());
+  try {
+    return Boolean(parser.parse(content)?.feature);
+  } catch (err: any) {
+    console.error(`[check-smoke-safety] Could not parse ${filename}: ${err?.message || err}`);
+    return false;
+  }
+}
+
 export function validateSmokeSafety(featuresDir: string = FEATURES_DIR): {
   totalScenarios: number;
   smokeScenarios: number;
   violations: string[];
 } {
   if (!fs.existsSync(featuresDir)) {
-    return { totalScenarios: 0, smokeScenarios: 0, violations: [] };
+    return {
+      totalScenarios: 0,
+      smokeScenarios: 0,
+      violations: [`Input Violation: features folder not found: ${featuresDir}`],
+    };
   }
 
   const featureFiles = fs.readdirSync(featuresDir).filter((f) => f.endsWith('.feature'));
   const allScenarios: ScenarioTagInfo[] = [];
+  const violations: string[] = [];
+
+  if (featureFiles.length === 0) {
+    violations.push(`Input Violation: no .feature files found in ${featuresDir}`);
+  }
 
   for (const file of featureFiles) {
     const filePath = path.join(featuresDir, file);
     const content = fs.readFileSync(filePath, 'utf8');
+    if (!hasFeature(content, file)) {
+      violations.push(`Input Violation in [${file}]: no Feature could be parsed, so its scenarios cannot be checked.`);
+      continue;
+    }
     allScenarios.push(...parseFeatureTags(content, file));
   }
 
-  const violations: string[] = [];
   let smokeCount = 0;
 
   for (const s of allScenarios) {
@@ -171,6 +197,12 @@ export function validateSmokeSafety(featuresDir: string = FEATURES_DIR): {
     }
   }
 
+  if (featureFiles.length > 0 && allScenarios.length === 0) {
+    violations.push(`Input Violation: zero scenarios found in ${featuresDir}; nothing was checked.`);
+  } else if (allScenarios.length > 0 && smokeCount === 0) {
+    violations.push(`Input Violation: zero @smoke scenarios found in ${featuresDir}; an empty smoke profile proves nothing.`);
+  }
+
   return {
     totalScenarios: allScenarios.length,
     smokeScenarios: smokeCount,
@@ -178,20 +210,24 @@ export function validateSmokeSafety(featuresDir: string = FEATURES_DIR): {
   };
 }
 
-function main() {
+export function runSmokeSafetyCheck(featuresDir: string = FEATURES_DIR): number {
   console.log('[check-smoke-safety] Verifying smoke scenario safety across features/...');
-  const result = validateSmokeSafety();
+  const result = validateSmokeSafety(featuresDir);
 
   console.log(`[check-smoke-safety] Inspected ${result.totalScenarios} scenarios (${result.smokeScenarios} @smoke).`);
 
   if (result.violations.length > 0) {
     console.error('[check-smoke-safety] SAFETY VIOLATIONS FOUND:');
     result.violations.forEach((v) => console.error(`  - ${v}`));
-    process.exit(1);
+    return 1;
   }
 
   console.log('[check-smoke-safety] Safety check passed: zero @smoke scenarios are tagged with @mutating or execute mutations.');
-  process.exit(0);
+  return 0;
+}
+
+function main() {
+  process.exit(runSmokeSafetyCheck());
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

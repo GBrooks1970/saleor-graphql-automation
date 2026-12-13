@@ -1,6 +1,6 @@
 # Canonical Project Backlog: saleor-graphql-automation
 
-**Current Version:** v13 (one more unauthorised candidate, SGR-MAINT-05, added from P-15 batch 2; nothing else changed). v12 added two unauthorised LOW candidates from portfolio reviews.
+**Current Version:** v14 (SGR-MAINT-03, SGR-MAINT-04 and SGR-MAINT-05 delivered together under the owner-approved [negative-controls plan](implementation-plans/2026-12-13_sgr-maint-03-05-negative-controls.md); awaiting merge). v13 added SGR-MAINT-05 from P-15 batch 2. v12 added two unauthorised LOW candidates from portfolio reviews.
 **Last Updated:** 2026-12-13
 **Project:** Fourteenth Portfolio Project (P-12) — Saleor GraphQL Automation  
 **Repository:** `GBrooks1970/saleor-graphql-automation`  
@@ -141,9 +141,9 @@ This section retains the 18 October observations. The dated reconciliation in se
 |---|---|---|---|
 | SGR-MAINT-01 | Reconcile the withdrawn braces advisory and obsolete watch claims | Done 2026-11-01; merged in PR #24 (`2449d7d`, 2026-11-02); exact-main CI passed | LOW |
 | SGR-MAINT-02 | Review compatible remediation for the current dependency audit findings | Stage A HIGH remediation delivered 2026-11-03 (`0 HIGH`, `3 MODERATE` remaining); Stage B Cucumber 13 MODERATE option open for separate decision | MEDIUM |
-| SGR-MAINT-03 | Fail the smoke-safety check when it finds no scenarios | Candidate, added 2026-12-12; not started or authorised | LOW |
-| SGR-MAINT-04 | Check GraphQL response shapes instead of casting `response.json()` | Candidate, added 2026-12-12; not started or authorised | LOW |
-| SGR-MAINT-05 | Prove the schema contract check fails on a missing or malformed baseline | Candidate, added 2026-12-13; not started or authorised | MEDIUM |
+| SGR-MAINT-03 | Fail the smoke-safety check when it finds no scenarios | Done 2026-12-13 (approved 2026-12-13); awaiting merge | LOW |
+| SGR-MAINT-04 | Check GraphQL response shapes instead of casting `response.json()` | Done 2026-12-13 (approved 2026-12-13); awaiting merge | LOW |
+| SGR-MAINT-05 | Prove the schema contract check fails on a missing or malformed baseline | Done 2026-12-13 (approved 2026-12-13); awaiting merge | MEDIUM |
 
 ### SGR-MAINT-01: withdrawn braces advisory records
 
@@ -162,23 +162,29 @@ Published and merged in [PR #24](https://github.com/GBrooks1970/saleor-graphql-a
 
 Plan: [dependency compatibility remediation](implementation-plans/2026-11-03_sgr-maint-02-dependency-compatibility.md). Evidence and verification: [implementation log](implementation-logs/2026-11-03_sgr-maint-02-dependency-remediation.md).
 
-### SGR-MAINT-03: smoke-safety check passes with no scenarios (candidate)
+### SGR-MAINT-03: smoke-safety check passes with no scenarios
 
-**Status: Candidate, added 2026-12-12. Not started and not authorised; it needs an implementation plan and owner approval first. Priority: LOW.**
+**Status: Done 2026-12-13, awaiting merge. Approved 2026-12-13 (D1 (a)). Priority: LOW.** The check now fails on a missing or empty features folder, a `.feature` file with no Feature, zero scenarios, or zero `@smoke` scenarios; four negative-control tests failed before the fix and pass after it. Evidence: [implementation log](implementation-logs/2026-12-13_sgr-maint-03-05-negative-controls.md).
+
+As found:
 Source: the portfolio verdict-script survey (P-15), [section 2.1](https://github.com/GBrooks1970/test-automation-portfolio/blob/main/portfolio-docs/PORTFOLIO_VERDICT_SCRIPT_NEGATIVE_CONTROLS_SURVEY_2026-12-12.md#21-gates-found-to-pass-on-empty-or-missing-input), re-read at `main` `bb883b5`.
 
 `scripts/check-smoke-safety.ts` (`check:smoke-safety`, part of `verify`) returns zero scenarios and no violations when `features/` is missing, and finds nothing to check when it holds no `.feature` files; either way it exits 0. So a moved or emptied features folder leaves the read-only smoke guarantee (NFR-6) "checked" without any scenario having been read. Suggested: fail when no scenarios, or no `@smoke` scenarios, are found, with a unit test that feeds an empty folder and expects failure.
 
-### SGR-MAINT-04: unchecked GraphQL response casts (candidate)
+### SGR-MAINT-04: unchecked GraphQL response casts
 
-**Status: Candidate, added 2026-12-12. Not started and not authorised; it needs an implementation plan and owner approval first. Priority: LOW.**
+**Status: Done 2026-12-13, awaiting merge. Approved 2026-12-13 (D3 (a)). Priority: LOW.** Two hand-written guards in `src/support/graphql-shapes.ts` replace the casts; `hooks.ts` no longer accepts a non-string or blank shop name. No new dependency. Evidence: [implementation log](implementation-logs/2026-12-13_sgr-maint-03-05-negative-controls.md).
+
+As found:
 Source: the portfolio [green-hid-the-truth report](https://github.com/GBrooks1970/test-automation-portfolio/blob/main/portfolio-docs/PORTFOLIO_TEST_STRATEGY_GREEN_HID_THE_TRUTH_2026-11-11.md#6-known-open-gaps), section 6, found on 2026-11-11 and until now held as a note in the support repository; re-read at `main` `bb883b5`.
 
 `features/support/hooks.ts` (line 50) casts `res.json()` to `{ data?: { shop?: { name?: string } } }`, and `scripts/check-schema-contract.ts` (line 88) casts `response.json()` to `{ data?: any; errors?: any[] }`, without checking the shape. A changed or error response would be read as if it matched. Suggested: a schema check at each boundary (for example a small runtime schema; `zod` is present only as a pinned transitive override today), with tests that feed a malformed response and expect a clear failure.
 
-### SGR-MAINT-05: schema contract check untested with a bad baseline (candidate)
+### SGR-MAINT-05: schema contract check untested with a bad baseline
 
-**Status: Candidate, added 2026-12-13. Not started and not authorised; it needs an implementation plan and owner approval first. Priority: MEDIUM.**
+**Status: Done 2026-12-13, awaiting merge. Approved 2026-12-13 (D2 (a)). Priority: MEDIUM.** A missing, empty or malformed baseline now exits 1 with a `FAIL-CLOSED` message, with a test for each; offline mode is labelled a baseline parse check, not a drift check ([ADR-011](decision-register.md)). Evidence: [implementation log](implementation-logs/2026-12-13_sgr-maint-03-05-negative-controls.md).
+
+As found:
 Source: the portfolio [verdict-script survey](https://github.com/GBrooks1970/test-automation-portfolio/blob/main/portfolio-docs/PORTFOLIO_VERDICT_SCRIPT_NEGATIVE_CONTROLS_SURVEY_2026-12-12.md) (P-15), read at `bb883b5` and re-checked at `c6805d0`, routed under the owner-approved [batch 2 plan](https://github.com/GBrooks1970/test-automation-portfolio/blob/main/docs/implementation-plans/2026-12-12_p15-phase1-batch2-sort-remaining-rows.md).
 
 `scripts/check-schema-contract.ts` (`check:schema`, `check:schema:live`) is well tested on the live side: an unreachable endpoint, HTTP 503, GraphQL errors, non-JSON and an empty `__schema` all fail closed. Two paths are not:
@@ -199,4 +205,4 @@ The survey's other Saleor row not raised here, `scripts/wait-for-sut.ts`, was cl
 | LOW | 0 |
 | **Total outstanding** | **1** |
 
-Three unauthorised candidates, SGR-MAINT-03 and SGR-MAINT-04 (LOW) and SGR-MAINT-05 (MEDIUM), are listed in section 5; they are not counted as outstanding until the owner authorises them. All 14 roadmap items and seven TRIAGE items remain delivered. Actual failure-alert delivery is an explicit evidence limitation, not an authorised implementation item; settings inspection and successful scheduled runs do not establish receipt.
+SGR-MAINT-03, SGR-MAINT-04 (LOW) and SGR-MAINT-05 (MEDIUM), the P-15 candidates, were approved and delivered on 2026-12-13 and await merge; none is counted as outstanding. All 14 roadmap items and seven TRIAGE items remain delivered. Actual failure-alert delivery is an explicit evidence limitation, not an authorised implementation item; settings inspection and successful scheduled runs do not establish receipt.

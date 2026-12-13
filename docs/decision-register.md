@@ -86,3 +86,11 @@ This register documents key architectural decisions (ADRs) governing the `saleor
   4. **Dedicated Live Command:** Introduce `npm run check:schema:live` distinct from the offline, deterministic PR verification gate (`npm run verify` / `npm run test:contract`).
 - **Consequences:** Eliminates false-positive breaking failures when validating the pinned Saleor SUT while preventing real domain schema regressions. Prohibits silent fallback, ensuring truthful contract verification in CI/CD and drift detection workflows.
 
+## ADR-011: Offline Schema Check Is a Baseline Parse Check, Not a Drift Check
+- **Status:** Accepted (2026-12-13), owner decision D2 of the [SGR-MAINT-03 to 05 plan](implementation-plans/2026-12-13_sgr-maint-03-05-negative-controls.md).
+- **Context:** With no live endpoint, `scripts/check-schema-contract.ts` diffs the baseline snapshot `schema/saleor-3.23.graphql` with itself. That diff is always empty, so the offline result can never report drift; it shows only that the baseline loads. Its output and README row read as a contract result, which overstated what a green run proves. Drift is detected elsewhere: `npm run check:schema:live` against a running Saleor, and the daily schema monitor (SGR-P3-02) against the published schema.
+- **Decision:**
+  1. Keep the offline mode in `verify` as a **baseline parse check**, and say so in its output, its contract test and the README: "baseline parse check (not a drift check)".
+  2. Fail closed (exit 1, `FAIL-CLOSED` message) when the baseline is missing, empty or not valid SDL, with a negative-control test for each case.
+  3. Do not add a second recorded schema for offline comparison: it would be a second large snapshot to maintain, and would duplicate the monitor.
+- **Consequences:** A green offline run is described truthfully. Drift detection depends on the live check and the monitor, as before; their fail-closed behaviour is unchanged (ADR-010).

@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   parseFeatureTags,
   validateSmokeSafety,
+  runSmokeSafetyCheck,
   findMutatingStep,
   KNOWN_STEP_OPERATIONS,
 } from '../../scripts/check-smoke-safety.js';
@@ -292,5 +293,47 @@ describe('Smoke Safety Policy Guard (NFR-6 & TRIAGE-01)', () => {
       assert.strictEqual(result.smokeScenarios, 3, 'Expected 3 @smoke scenarios across active feature files');
     });
   });
-});
 
+  describe('Negative controls (SGR-MAINT-03): empty or unparsed input must fail', () => {
+    const withTempFeatures = (files: Record<string, string>, fn: (dir: string) => void) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-safety-'));
+      try {
+        for (const [name, content] of Object.entries(files)) {
+          fs.writeFileSync(path.join(dir, name), content, 'utf8');
+        }
+        fn(dir);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    it('fails when the features folder does not exist', () => {
+      const missing = path.join(os.tmpdir(), `smoke-safety-missing-${process.pid}-${Date.now()}`);
+      assert.strictEqual(runSmokeSafetyCheck(missing), 1, 'A missing features folder must not pass');
+    });
+
+    it('fails when the features folder holds no .feature files', () => {
+      withTempFeatures({ 'README.md': '# not a feature' }, (dir) => {
+        assert.strictEqual(runSmokeSafetyCheck(dir), 1, 'An empty features folder must not pass');
+      });
+    });
+
+    it('fails when a .feature file contains no Feature', () => {
+      const valid = `Feature: Reads\n  @smoke\n  Scenario: Read shop\n    When they query the shop information\n`;
+      withTempFeatures({ 'valid.feature': valid, 'blank.feature': '# only a comment\n' }, (dir) => {
+        assert.strictEqual(runSmokeSafetyCheck(dir), 1, 'A .feature file with no Feature must not be skipped silently');
+      });
+    });
+
+    it('fails when there are scenarios but none is tagged @smoke (D1)', () => {
+      const noSmoke = `Feature: Reads\n  @api\n  Scenario: Read shop\n    When they query the shop information\n`;
+      withTempFeatures({ 'api.feature': noSmoke }, (dir) => {
+        assert.strictEqual(runSmokeSafetyCheck(dir), 1, 'An empty smoke profile proves nothing and must not pass');
+      });
+    });
+
+    it('positive control: the real features folder passes', () => {
+      assert.strictEqual(runSmokeSafetyCheck(), 0, 'The committed features must pass the smoke-safety check');
+    });
+  });
+});
