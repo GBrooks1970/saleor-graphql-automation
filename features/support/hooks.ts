@@ -5,6 +5,7 @@ import { HtmlReporter } from '@serenity-js/html-reporter';
 import { prepareScenarioActors } from '../../src/screenplay/actors/prepareScenarioActors.js';
 import { startMockServer } from '../../src/mock/server.js';
 import { SaleorWorld } from './SaleorWorld.js';
+import { hasShopName } from '../../src/support/graphql-shapes.js';
 
 setDefaultTimeout(30000);
 setWorldConstructor(SaleorWorld);
@@ -47,8 +48,8 @@ BeforeAll({ timeout: 30000 }, async function () {
       body: JSON.stringify({ query: '{ shop { name } }' }),
     });
     if (res.ok) {
-      const json = (await res.json()) as { data?: { shop?: { name?: string } } };
-      if (json?.data?.shop?.name) {
+      const json: unknown = await res.json();
+      if (hasShopName(json)) {
         liveOk = true;
         console.log(`[Cucumber Hooks] Connected to live Saleor SUT at ${explicitTargetUrl}`);
       }

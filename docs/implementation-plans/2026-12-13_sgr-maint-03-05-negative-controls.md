@@ -1,15 +1,15 @@
 ---
 version: 1
 created: 2026-12-13T14:36Z
-updated: 2026-12-13T21:06Z
+updated: 2026-12-13T21:10Z
 project: saleor-graphql-automation
 type: implementation-plan
 item: SGR-MAINT-03, SGR-MAINT-04, SGR-MAINT-05
-status: approved
+status: in-progress
 approved: "2026-12-13"
 approved-by: project owner
 merge-authority: owner
-delivered: pending
+delivered: in-progress
 language: en-GB
 ---
 

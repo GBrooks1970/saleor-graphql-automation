@@ -1,5 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { buildSchema } from 'graphql';
 import { diff, CriticalityLevel } from '@graphql-inspector/core';
 import {
@@ -135,9 +138,51 @@ describe('Schema Contract & Breaking Change Diff Gate (FR-4 & TRIAGE-02)', () =>
       assert.strictEqual(exitCode, 1, 'runContractCheck must exit 1 when live endpoint is unreachable');
     });
 
-    it('succeeds (exit code 0) when runContractCheck runs in default offline mode', async () => {
-      const exitCode = await runContractCheck([]);
+    it('succeeds (exit code 0) in offline mode, which is a baseline parse check, not a drift check (ADR-011)', async () => {
+      const lines: string[] = [];
+      const original = console.log;
+      console.log = (...parts: unknown[]) => { lines.push(parts.join(' ')); };
+      let exitCode: number;
+      try {
+        exitCode = await runContractCheck([]);
+      } finally {
+        console.log = original;
+      }
       assert.strictEqual(exitCode, 0, 'Default runContractCheck must succeed offline with code 0');
+      const output = lines.join('\n');
+      assert.match(output, /baseline parse check/i, 'Offline output must name itself a baseline parse check');
+      assert.match(output, /not a drift check/i, 'Offline output must say it does not detect drift');
+    });
+  });
+
+  describe('Negative controls (SGR-MAINT-05): an unusable baseline must fail closed', () => {
+    const withBaseline = async (content: string | null, fn: (file: string) => Promise<void>) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'schema-baseline-'));
+      const file = path.join(dir, 'baseline.graphql');
+      if (content !== null) fs.writeFileSync(file, content, 'utf8');
+      try {
+        await fn(file);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    it('returns 1 when the baseline file is missing', async () => {
+      await withBaseline(null, async (file) => {
+        assert.strictEqual(await runContractCheck([], { baselinePath: file }), 1);
+      });
+    });
+
+    it('returns 1 when the baseline file is empty', async () => {
+      await withBaseline('', async (file) => {
+        assert.strictEqual(await runContractCheck([], { baselinePath: file }), 1);
+      });
+    });
+
+    it('returns 1 when the baseline file is not valid SDL', async () => {
+      await withBaseline('type Query { shop: }', async (file) => {
+        assert.strictEqual(await runContractCheck([], { baselinePath: file }), 1);
+      });
     });
   });
 

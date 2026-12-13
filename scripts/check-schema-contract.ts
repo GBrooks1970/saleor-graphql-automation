@@ -14,6 +14,12 @@
  * 3. Domain Contract Invariant: Domain directives (@doc, @webhookEventsInfo) and all domain
  *    types, fields, inputs, arguments, and enums remain strictly enforced with zero domain
  *    breaking changes permitted.
+ * 4. Unusable Baseline (SGR-MAINT-05): a missing, empty or malformed baseline exits 1 with a
+ *    FAIL-CLOSED message.
+ *
+ * Without a live endpoint the check is a baseline parse check, not a drift check (ADR-011):
+ * it diffs the baseline with itself. Drift is detected by `check:schema:live` and the daily
+ * schema monitor.
  */
 
 import fs from 'node:fs';
@@ -21,6 +27,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSchema, getIntrospectionQuery, buildClientSchema, GraphQLSchema } from 'graphql';
 import { diff, CriticalityLevel } from '@graphql-inspector/core';
+import { isIntrospectionData } from '../src/support/graphql-shapes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -85,13 +92,22 @@ export async function fetchLiveSchema(endpoint: string, timeoutMs = 15000): Prom
       return null;
     }
 
-    const result = (await response.json()) as { data?: any; errors?: any[] };
-    if (!result?.data || result.errors?.length) {
-      console.error(`[check-schema-contract] Endpoint ${endpoint} returned invalid GraphQL introspection data:`, result?.errors);
+    const result: unknown = await response.json();
+    const errors = typeof result === 'object' && result !== null ? (result as { errors?: unknown }).errors : undefined;
+    if (Array.isArray(errors) && errors.length > 0) {
+      console.error(`[check-schema-contract] Endpoint ${endpoint} returned GraphQL errors:`, errors);
       return null;
     }
 
-    return buildClientSchema(result.data);
+    const data = typeof result === 'object' && result !== null ? (result as { data?: unknown }).data : undefined;
+    if (!isIntrospectionData(data)) {
+      console.error(
+        `[check-schema-contract] Endpoint ${endpoint} returned invalid GraphQL introspection data: expected data.__schema with a types array.`
+      );
+      return null;
+    }
+
+    return buildClientSchema(data as unknown as Parameters<typeof buildClientSchema>[0]);
   } catch (err: any) {
     console.error(`[check-schema-contract] Failed to connect to ${endpoint}: ${err?.message || err}`);
     return null;
@@ -129,9 +145,24 @@ export async function validateContract(
   };
 }
 
-export async function runContractCheck(args: string[] = process.argv.slice(2)): Promise<number> {
+export interface ContractCheckOptions {
+  /** Baseline snapshot to load; defaults to BASELINE_PATH. */
+  baselinePath?: string;
+}
+
+export async function runContractCheck(
+  args: string[] = process.argv.slice(2),
+  options: ContractCheckOptions = {}
+): Promise<number> {
   console.log('[check-schema-contract] Loading baseline schema snapshot...');
-  const baseline = await loadBaselineSchema();
+  const baselinePath = options.baselinePath ?? BASELINE_PATH;
+  let baseline: GraphQLSchema;
+  try {
+    baseline = await loadBaselineSchema(baselinePath);
+  } catch (err: any) {
+    console.error(`[check-schema-contract] FAIL-CLOSED: baseline ${baselinePath} could not be loaded: ${err?.message || err}`);
+    return 1;
+  }
   const typesCount = Object.keys(baseline.getTypeMap()).length;
   console.log(`[check-schema-contract] Loaded baseline schema with ${typesCount} types.`);
 
@@ -184,11 +215,14 @@ export async function runContractCheck(args: string[] = process.argv.slice(2)): 
   }
 
   // Offline deterministic mode
-  console.log('[check-schema-contract] Running in offline deterministic mode (validating baseline self-consistency)...');
+  console.log(
+    '[check-schema-contract] No live endpoint requested: running the baseline parse check (not a drift check; see ADR-011).'
+  );
+  console.log('[check-schema-contract] Drift is detected by `npm run check:schema:live` and the daily schema monitor.');
   const result = await validateContract(baseline, baseline);
 
   if (result.domainBreaking.length === 0 && result.allChangesCount === 0) {
-    console.log('[check-schema-contract] Baseline snapshot is self-consistent and valid.');
+    console.log('[check-schema-contract] Baseline parse check passed: the snapshot loads and diffs cleanly against itself.');
     return 0;
   }
 

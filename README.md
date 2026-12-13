@@ -128,10 +128,10 @@ The gate always starts the embedded SUT unless `SALEOR_GRAPHQL_URL` is explicitl
 | `npm run typecheck` | Validates TypeScript types across the project |
 | `npm run test:unit` | Executes unit tests for abilities, error parsers, and safety guards |
 | `npm run test:contract` | Executes bidirectional schema diff contract tests |
-| `npm run check:schema` | Validates baseline schema snapshot self-consistency offline |
+| `npm run check:schema` | Baseline parse check, not a drift check (ADR-011): fails on a missing, empty or malformed baseline. Drift is detected by `check:schema:live` and `monitor:schema` |
 | `npm run monitor:schema` | Downloads the official 3.23 schema by default; optional live introspection; retained drift reports |
 | `npm run check:schema:live` | Diffs live Saleor introspection schema against baseline, failing closed on unreachable endpoints or domain breaks (ADR-010) |
-| `npm run check:smoke-safety`| Asserts that no `@mutating` scenario is tagged with `@smoke` |
+| `npm run check:smoke-safety`| Asserts that no `@mutating` scenario is tagged with `@smoke`; fails on a missing or empty features folder, an unparsed `.feature` file, or zero `@smoke` scenarios |
 | `npm run test:smoke` | Runs read-only smoke scenarios against local or demo instances |
 | `npm run test:api` | Runs full BDD GraphQL journey suite |
 | `npm run test:checkout` | Runs only the `@mutating` stateful checkout journey |
