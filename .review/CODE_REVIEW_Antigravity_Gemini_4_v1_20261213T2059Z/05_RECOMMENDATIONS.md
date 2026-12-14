@@ -1,0 +1,43 @@
+# Recommendations
+
+[<- Back to Index](00_CODE_REVIEW_Antigravity_Gemini_4_v1_20261213T2059Z.md) | [Next: Architecture Assessment ->](06_ARCHITECTURE_ASSESSMENT.md)
+
+**Reviewer:** AI assistant (Antigravity Gemini 4)
+
+## Recommended Refactors
+
+- **Harden `check-smoke-safety.ts` into a fail-closed, recursive, deny-by-default guard (addresses R-01 & `SGR-MAINT-03`):** Reuse recursive feature discovery matching [cucumber.json](../../cucumber.json) (`features/**/*.feature`), fail closed when `totalScenarios === 0` or `smokeScenarios === 0`, reject unmapped steps inside `@smoke` scenarios by default, and add a lightweight runtime mutation-blocker inside [CallGraphQL.ts](../../src/screenplay/abilities/CallGraphQL.ts) for smoke runs using `graphql`'s `parse()`.
+- **Fix `FulfillOrder` and mock fulfilment/order-lookup fidelity (addresses R-02 & R-07):** Remove the hardcoded base64 warehouse ID fallback and synthetic `'FULFILLED'` object from [FulfillOrder.ts](../../src/screenplay/tasks/FulfillOrder.ts), check `(quantity - quantityAllocated) >= unfulfilledQty`, filter to unfulfilled lines, pick `fulfillments.at(-1)`, and enforce staff authorisation on mock `order(id:)` plus real line/warehouse/stock validation in [server.ts](../../src/mock/server.ts) (splitting `server.ts` into `schema.ts`, `fixtures.ts`, and `resolvers.ts`).
+- **Close schema-contract gaps and unify GraphQL operation validation (addresses R-03, `SGR-MAINT-04`, `SGR-MAINT-05`):** Make bare `--endpoint` fail closed in [check-schema-contract.ts](../../scripts/check-schema-contract.ts), separate `CriticalityLevel.Dangerous` from `nonBreaking`, add runtime JSON shape guards across [check-schema-contract.ts](../../scripts/check-schema-contract.ts), [hooks.ts](../../features/support/hooks.ts), and [wait-for-sut.ts](../../scripts/wait-for-sut.ts), add bad-baseline negative tests, and validate all 14 GraphQL operations (including the 5 Phase-1 documents) against `schema/saleor-3.23.graphql`.
+- **Harden `CallGraphQL` env/JSON handling and resolve NFR-1 latency policy (addresses R-04):** Replace bare `parseInt` with a strict positive-integer parser that fails fast on invalid `SALEOR_GRAPHQL_TIMEOUT_MS` / `SALEOR_GRAPHQL_MAX_LATENCY_MS` / `SUT_TIMEOUT_MS`, guard against non-object JSON responses (`null`, primitives, arrays) before reading `.errors`, add `AbortSignal.timeout` to `hooks.ts` and `wait-for-sut.ts`, and either wire `assertLatencyWithin()` into active Screenplay execution or align docs to opt-in telemetry.
+- **Remove dead/broken actor code and unify assertion style (addresses R-08):** Delete or fix the crashing `getActor()` helper in [src/screenplay/actors/index.ts](../../src/screenplay/actors/index.ts), migrate `Then` steps to `@serenity-js/assertions` `Ensure.that(...)` (or drop the unused direct devDependency), replace remaining `any` types with `unknown`, and expose an `npm run test:dry-run` wrapper.
+
+## Next Steps
+
+- **Step 1 - Owner decisions on maintenance & negative controls (`Q-01`..`Q-05`):** Decide whether to fold the newly discovered `check-smoke-safety.ts` and `check-schema-contract.ts` defects (`R-01`, `R-03`) into the pending `SGR-MAINT-03..05` plan (open PR #31) and whether to authorise `SGR-MAINT-02` Stage B (`@cucumber/cucumber` 13.3.0 + `@serenity-js/*` 3.49.1 to retire the `zod` override).
+- **Step 2 - Fix high-severity assurance defects (`R-01`, `R-02`, `R-03`):** Deliver small, plan-backed PRs for (a) smoke-safety + schema-contract fail-closed hardening and Phase-1 operation validation, and (b) `FulfillOrder` + mock warehouse/auth fixes with negative unit tests.
+- **Step 3 - Reconcile stale documentation (`R-06`):** Publish a clean docs-reconciliation PR aligning [docs/schema-monitoring.md](../../docs/schema-monitoring.md) (removing the obsolete active `braces` watch line), [docs/implementation-plans/_index.md](../../docs/implementation-plans/_index.md) (recording merged PR #26 and PR #21), [design-document.md](../../design-document.md), [docs/live-sut-validation.md](../../docs/live-sut-validation.md), [README.md](../../README.md), and [docs/project-contract.md](../../docs/project-contract.md) with [docs/backlog.md](../../docs/backlog.md) v13, and clarify or narrow `npm run test:checkout`.
+- **Step 4 - Complete dependency hygiene (`R-05`):** After owner approval, execute `SGR-MAINT-02` Stage B (`@cucumber/cucumber` 13.3.0), upgrade all six `@serenity-js/*` packages to `3.49.1` removing `overrides["@serenity-js/html-reporter"].zod`, and evaluate adding a scheduled or CI `npm audit --audit-level=high` check.
+- **Step 5 - Capture live pinned-Docker acceptance for `SGR-P2-02`:** Once `R-02` is fixed, run `order_fulfilment.feature` against the pinned Saleor 3.23 Docker stack (confirming `E:\_DockerData`) and record live acceptance evidence matching the rigour of `2026-09-10_sgr-p2-01-live-acceptance-closure.md`.
+
+## Future Project Ideas
+
+- **Multi-line and partial-fulfilment BDD scenarios:** Extend checkout and fulfilment beyond single-line happy paths to test multi-line carts, split warehouse allocations, and partial-then-complete fulfilment transitions (using `fulfillments.at(-1)` and realistic mock state).
+- **Negative BDD journeys for checkout and fulfilment:** Promote key domain failure cases (missing billing address, insufficient stock, non-staff fulfilment attempt, expired/invalid refresh token) into dedicated `@api` Gherkin scenarios so Serenity living documentation exhibits negative behaviour as well as happy paths.
+- **Mock-to-baseline schema subset gate:** Add a contract test verifying that every type, field, and argument declared in `MOCK_SCHEMA_SDL` is compatible with `schema/saleor-3.23.graphql` (including enum values), preventing silent divergence between the mock and Saleor 3.23.
+- **Optional scheduled Docker-backed live acceptance workflow:** Add a manual `workflow_dispatch` job in GitHub Actions that boots the pinned Saleor 3.23 stack on a Linux runner (or uses a pre-seeded artefact) to execute `check:schema:live` and mutating E2E journeys periodically without slowing down ordinary PR verification.
+- **Upgrade planning for `@graphql-inspector/core` (`4.x` -> `9.x`) and `graphql` (`16.x` -> `17.x`):** Track breaking API changes in a low-priority maintenance backlog item before `4.x` stops receiving security updates.
+
+## Recorded Questions for Owner (Unattended Review)
+
+Because this review ran unattended, the following decisions are recorded rather than blocking execution:
+
+- **Q-01 (`SGR-MAINT-02` Stage B & `zod` override removal):** Upstream `@serenity-js/html-reporter@3.49.1` now declares `zod: "4.6.6"` natively (meeting the Stage A override removal trigger in [backlog.md](../../docs/backlog.md) line 160), while current `npm audit` shows 2 moderate packages (`glob`, `minimatch`; 5 advisories) under `@cucumber/cucumber@12.9.0`. Should Stage B (`@cucumber/cucumber` 13.3.0) and a `@serenity-js/*` `3.49.1` alignment be authorised together, or kept separate?
+- **Q-02 (NFR-1 latency enforcement scope):** Should `CallGraphQL.assertLatencyWithin()` be wired into active Screenplay Tasks/scenarios (with configurable live vs mock budgets), or should [design-document.md](../../design-document.md) (line 40) and [backlog.md](../../docs/backlog.md) (line 90) be updated to state that latency checking is an opt-in helper rather than an active BDD gate?
+- **Q-03 (`SGR-P2-02` live acceptance and `test:checkout` scope):** Should `order_fulfilment.feature` receive a formal pinned-Docker live acceptance run after fixing `R-02`, and should `npm run test:checkout` be narrowed to a dedicated `@checkout` tag or renamed/documented as running all `@mutating` journeys?
+- **Q-04 (Scope of pending `SGR-MAINT-03..05` batch / PR #31):** Should the adjacent defects uncovered in the same scripts - recursive discovery & deny-by-default steps in `check-smoke-safety.ts` (`R-01`), bare `--endpoint` fail-closed bypass & `Dangerous` separation in `check-schema-contract.ts` (`R-03`), and Phase-1 operation validation (`R-03`) - be folded into `SGR-MAINT-03..05` or raised as separate backlog items?
+- **Q-05 (`@serenity-js/assertions` adoption):** Should `Then` step definitions migrate from `node:assert` to Serenity `Ensure.that(...)` so assertions appear as first-class activities in Serenity HTML reports, or should `@serenity-js/assertions` be dropped from direct `devDependencies`?
+
+---
+
+[<- Previous: Cross-Cutting Analysis](04_CROSS_PROJECT_ANALYSIS.md) | [Back to Index](00_CODE_REVIEW_Antigravity_Gemini_4_v1_20261213T2059Z.md) | [Next: Architecture Assessment ->](06_ARCHITECTURE_ASSESSMENT.md)
