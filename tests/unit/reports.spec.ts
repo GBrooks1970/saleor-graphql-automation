@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildReportSite, expectedScenarios, validateReport } from '../../scripts/check-reports.js';
+import { buildReportSite, expectedScenarios, KANBAN_BOARD_FILE, validateReport } from '../../scripts/check-reports.js';
 
 describe('Living documentation integrity', () => {
   function fixture(test: (root: string, data: ReturnType<typeof sample>) => void) {
@@ -61,6 +61,37 @@ describe('Living documentation integrity', () => {
   it('removes a previous landing page when validation fails', () => fixture((root) => {
     fs.writeFileSync(path.join(root, 'index.html'), 'previous success');
     assert.throws(() => buildReportSite(root, root));
+    assert.equal(fs.existsSync(path.join(root, 'index.html')), false);
+  }));
+
+  function site(root: string, data: ReturnType<typeof sample>) {
+    const features = path.join(root, 'features');
+    fs.mkdirSync(features);
+    fs.writeFileSync(path.join(features, 'catalogue.feature'), '@api\nFeature: Catalogue\n  @smoke\n  Scenario: Read shop\n    Given a shop\n');
+    data.scenarios[0]!.source.path = path.join(features, 'catalogue.feature');
+    for (const suite of ['smoke', 'api']) {
+      fs.mkdirSync(path.join(root, suite));
+      write(path.join(root, suite), data);
+    }
+    const board = path.join(root, KANBAN_BOARD_FILE);
+    fs.writeFileSync(board, `<!doctype html><title>board</title>${'<p>ticket</p>'.repeat(200)}`);
+    return { features, board };
+  }
+  it('stages the committed Kanban board byte for byte and links it from the landing page', () => fixture((root, data) => {
+    const { features, board } = site(root, data);
+    buildReportSite(root, features, board);
+    assert.deepEqual(fs.readFileSync(path.join(root, 'kanban', 'index.html')), fs.readFileSync(board));
+    assert.match(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), /href="kanban\/index\.html"/);
+  }));
+  it('rejects a missing or trivial Kanban board and leaves no landing page or stale board', () => fixture((root, data) => {
+    const { features, board } = site(root, data);
+    buildReportSite(root, features, board);
+    fs.writeFileSync(board, '<p>tiny</p>');
+    assert.throws(() => buildReportSite(root, features, board), /empty or trivial/);
+    assert.equal(fs.existsSync(path.join(root, 'index.html')), false);
+    assert.equal(fs.existsSync(path.join(root, 'kanban')), false);
+    fs.rmSync(board);
+    assert.throws(() => buildReportSite(root, features, board), /Kanban board missing/);
     assert.equal(fs.existsSync(path.join(root, 'index.html')), false);
   }));
 });

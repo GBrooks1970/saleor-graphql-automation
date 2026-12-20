@@ -27,7 +27,9 @@
     "verify": "npm run typecheck && npm run test:unit && npm run check:smoke-safety && npm run test:contract && npm run test:smoke && npm run test:api && npm run check:reports",
     "preverify": "node scripts/clean-reports.mjs",
     "check:reports": "tsx scripts/check-reports.ts",
-    "monitor:schema": "tsx scripts/monitor-schema.ts"
+    "monitor:schema": "tsx scripts/monitor-schema.ts",
+    "lint:kanban": "npx --yes portfolio-kanban-generator@1.2.0 --project saleor-graphql-automation --dialect risk-block --check",
+    "kanban:sync": "npx --yes portfolio-kanban-generator@1.2.0 --project saleor-graphql-automation --dialect risk-block"
   },
   "dependencies": {
     "@graphql-inspector/core": "^4.2.1",
