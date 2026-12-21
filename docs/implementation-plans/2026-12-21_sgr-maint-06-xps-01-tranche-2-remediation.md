@@ -1,7 +1,7 @@
 ---
 version: 1
 created: 2026-12-21T16:43Z
-updated: 2026-12-21T22:55Z
+updated: 2026-12-21T23:41Z
 project: saleor-graphql-automation
 type: implementation-plan
 item: SGR-MAINT-06
@@ -331,4 +331,10 @@ Approved on `2026-12-21` by owner **Gary Brooks** for exact plan version **`SGR-
 
 ## Outcome
 
-In progress on branch `maint/sgr-maint-06-xps-01-tranche-2-remediation`. Pending verified PR delivery and owner merge.
+In progress on branch `maint/sgr-maint-06-xps-01-tranche-2-remediation` (cut from `main@d45a438`); awaiting PR CI confirmation and explicit owner (`Gary Brooks`) merge authority. Plan frontmatter remains `status: in-progress` and `delivered: in-progress` until post-merge exact-main CI and Pages verification complete.
+
+  - **Commits delivered on branch (before final docs commit):** `2829fd7` (plan approval), `c5f6082` (ADR-002 + dependency audit policy), `075757d` (isolated dependency upgrade: `@cucumber/cucumber@13.3.0`, `@serenity-js/*@3.50.0`, `portfolio-kanban-generator@1.2.1`, `zod` override retired, scoped `@cucumber/cucumber -> semver@7.8.6`), `2020391` (Workstream B fail-closed guards & audit validator), `363e691` (Workstream C functional/mock/telemetry/auth-refresh/`Ensure.that`/tag/en-GB fixes), `0e52edd` (Workstream E SHA-pinned workflows, weekly `dependency-audit.yml`, Compose healthchecks, `workflow-gates.spec.ts`).
+  - **Local verification (Node `v24.18.0`, npm `11.16.0`, Docker-free per `Q6(a)`):** `npm ci` + `npm ls --all` clean (`0` peer errors; `glob` and `minimatch` absent); `npm audit --package-lock-only --omit=dev` = `0`, `npm audit --package-lock-only` = `0`, `npm run audit:ci` exit `0`; `npm run lint:kanban` exit `0` offline (`20 ticket(s), 20 Done`); `npm run test:dry-run` exit `0` (`9 scenarios, 58 steps`); `npm run test:checkout -- --dry-run --format summary` (`1 scenario`); `npm run test:fulfilment -- --dry-run --format summary` (`1 scenario`); `npm run test:mutating -- --dry-run --format summary` (`2 scenarios`); `npm run verify` exit `0` (`typecheck` 0 errors, `111/111` unit across 23 suites, `check:smoke-safety` 9 scenarios / 3 `@smoke` / 0 violations, `50/50` contract across 7 suites / 14 operations, `3/3` smoke, `9/9` API, `check:reports` green); `docker compose -f docker/docker-compose.yml config --quiet` exit `0`.
+  - **Mandatory negative controls (NC-1 to NC-9):** all 9 verified (pre-fix failures and post-fix passes recorded in [implementation log](../implementation-logs/2026-12-21_sgr-maint-06-xps-01-tranche-2-remediation.md)).
+  - **Records:** [implementation log](../implementation-logs/2026-12-21_sgr-maint-06-xps-01-tranche-2-remediation.md), [walkthrough](../walkthroughs/2026-12-21_sgr-maint-06-xps-01-tranche-2-remediation.md), `docs/backlog.md` v17, regenerated `saleor-graphql-automation_implementation-kanban_v1.html`.
+  - **Honest limitations:** Node 22 runtime was not executed on this Node 24 workstation (Risk 5); separate live pinned-Docker acceptance for `SGR-P2-02` remains tracked as a separately authorised follow-up per ADR-009 / `Q6(a)`.

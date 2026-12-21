@@ -1,8 +1,8 @@
 # Canonical Project Backlog: saleor-graphql-automation
 
-**Current Version:** v16 (2026-12-20). Reshaped to the portfolio's shared risk-scored backlog template so the shared Kanban generator (`risk-block` dialect) can read it, under portfolio P-13 completion plan v1, stage 3 (decision D2 (a)). Every item, its ID, score and evidence is kept; the five SGR-MAINT items gain score breakdowns (owner decision, 2026-12-20). The board is `saleor-graphql-automation_implementation-kanban_v1.html`.
-**Previous version:** v15 (SGR-MAINT-03 to 05 merged in #33, `61fc0cb`, on 2026-12-13; exact-main CI passed). v14 delivered them under the owner-approved [negative-controls plan](implementation-plans/2026-12-13_sgr-maint-03-05-negative-controls.md). v13 added SGR-MAINT-05 from P-15 batch 2. v12 added two unauthorised LOW candidates from portfolio reviews.
-**Last Updated:** 2026-12-20
+**Current Version:** v17 (2026-12-21). Closes `SGR-MAINT-02` (Stage B `@cucumber/cucumber@13.3.0` / `@serenity-js/*@3.50.0` alignment, retiring Stage A's temporary `zod` override) and delivers `SGR-MAINT-06` (`XPS-01` Tranche 2 remediation: `0/0` dependency audit, weekly audit workflow, fail-closed smoke/contract/audit gates, `FulfillOrder`/mock/telemetry/auth-refresh fixes, `Ensure.that` assertions, SHA-pinned CI workflows, Compose healthchecks, and offline `portfolio-kanban-generator@1.2.1` pin). Built on top of PR #35 (`695ee53`) and PR #36 (`d45a438`); the board is `saleor-graphql-automation_implementation-kanban_v1.html`.
+**Previous version:** v16 (2026-12-20, PR #35 `695ee53` reshaped backlog to risk-scored template and added Kanban board; PR #36 `d45a438` aligned README pin). v15 (SGR-MAINT-03 to 05 merged in #33, `61fc0cb`, on 2026-12-13; exact-main CI passed). v14 delivered them under the owner-approved [negative-controls plan](implementation-plans/2026-12-13_sgr-maint-03-05-negative-controls.md).
+**Last Updated:** 2026-12-21
 **Project:** Fourteenth Portfolio Project (P-12) — Saleor GraphQL Automation  
 **Repository:** `GBrooks1970/saleor-graphql-automation`  
 
@@ -39,10 +39,11 @@ The roadmap scores and priorities are as originally recorded. Under the template
 | **SGR-P3-01** | Living Documentation & GitHub Pages | 3 | SHOWCASE | Done | LOW | 12 |
 | **SGR-P3-02** | Upstream Schema Drift & Alerting Monitor | 3 | RELIABILITY | Done | LOW | 11 |
 | **SGR-MAINT-01** | Reconcile the withdrawn braces advisory and obsolete watch claims | n/a | MAINT | Done | LOW | 6 |
-| **SGR-MAINT-02** | Review compatible remediation for the current dependency audit findings | n/a | MAINT | In Progress | MEDIUM | 12 |
+| **SGR-MAINT-02** | Review compatible remediation for the current dependency audit findings | n/a | MAINT | Done | MEDIUM | 12 |
 | **SGR-MAINT-03** | Fail the smoke-safety check when it finds no scenarios | n/a | MAINT | Done | LOW | 8 |
 | **SGR-MAINT-04** | Check GraphQL response shapes instead of casting `response.json()` | n/a | MAINT | Done | LOW | 8 |
 | **SGR-MAINT-05** | Prove the schema contract check fails on a missing or malformed baseline | n/a | MAINT | Done | MEDIUM | 11 |
+| **SGR-MAINT-06** | XPS-01 Tranche 2 remediation: Cucumber 13 / Serenity 3.50 alignment, fail-closed gates, functional fixes and weekly dependency audit | n/a | MAINT | Done | MEDIUM | 16 |
 
 SGR-MAINT scores were set on 2026-12-20, at the owner's request, from the template rubric, each kept inside the item's recorded priority band; breakdowns are in the item entries below.
 
@@ -56,23 +57,7 @@ None.
 
 ### MEDIUM Priority (Score: 10–19)
 
-#### Risk SGR-MAINT-02: Review compatible remediation for the current dependency audit findings — Score: 12
-
-Original heading: SGR-MAINT-02: current dependency compatibility review and Stage A HIGH remediation.
-**Priority Score:** Security Impact (5) + Breakage Probability (3) + Maintenance Burden (4) = **12 points**
-**Status:** IN PROGRESS: Stage A delivered (HIGH findings cleared); residual MODERATE scope open.
-
-**Problem:**
-**Status: Stage A delivered (HIGH findings cleared); residual MODERATE scope open. Priority: MEDIUM.** On 1 November (reconfirmed on 3 November before Stage A), `npm audit --package-lock-only --ignore-scripts --json` exited 1 with **five affected packages: two high and three moderate; zero low/critical**:
-
-- **HIGH (resolved in Stage A, 2026-11-03):** `zod` ([GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5), affecting `<4.6.6`, patched in `4.6.6`) and its dependent `@serenity-js/html-reporter@3.46.0` (which pins `zod: "4.4.3"`, while upstream `@serenity-js/html-reporter@3.49.0` still pins `4.6.5`). Stage A adds the parent-scoped npm override `"@serenity-js/html-reporter": { "zod": "4.6.6" }` in `package.json`, updating only `node_modules/zod` (`4.4.3` → `4.6.6`) in `package-lock.json` while keeping all six `@serenity-js/*` packages at `3.46.0` and `@cucumber/cucumber` at `12.9.0`. Post-change `npm audit --audit-level=high --package-lock-only --ignore-scripts` exits **0** (`0 HIGH`, `0 CRITICAL`, `0 LOW`, `3 MODERATE`), and `npm run verify` passes in **39.04 s** (typecheck clean, `56/56` unit tests across 14 suites, `check:smoke-safety` 0 violations across 9 scenarios, `35/35` contract tests across 6 suites, `3/3` smoke scenarios, `9/9` API scenarios, and `check:reports` `Complete reports: smoke=3, api=9; landing page generated.`). **Override removal trigger:** remove `overrides["@serenity-js/html-reporter"].zod` once `@serenity-js/html-reporter` is upgraded to a release that declares `zod >= 4.6.6` natively.
-- **MODERATE (residual open scope — Stage B decision pending):** `glob` ([GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4), fixed in `14.0.2`), `minimatch` ([GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249), fixed in `11.0.1`), and their dependent `@cucumber/cucumber@12.9.0`. Resolving this chain cleanly requires a separate Stage B migration to `@cucumber/cucumber@13.3.0` (or explicit owner risk acceptance), which remains outside Stage A.
-
-Plan: [dependency compatibility remediation](implementation-plans/2026-11-03_sgr-maint-02-dependency-compatibility.md). Evidence and verification: [implementation log](implementation-logs/2026-11-03_sgr-maint-02-dependency-remediation.md).
-
-**Success Criteria:**
-- [x] Stage A: the HIGH `zod` chain is cleared (`0 HIGH`), delivered 2026-11-03.
-- [ ] Stage B: the residual MODERATE `glob` / `minimatch` / `@cucumber/cucumber` chain is resolved through a migration to `@cucumber/cucumber@13.3.0`, or the owner records explicit risk acceptance.
+None.
 
 ### LOW Priority (Score: 0–9)
 
@@ -215,7 +200,30 @@ Implement the staff order fulfilment journey (`features/order_fulfilment.feature
 - [x] Deterministic verification gate (`npm run verify`) passes 100%.
 
 **Record:**
-- **Completion evidence:** `docs/implementation-logs/2026-10-07_sgr-p2-02-staff-order-fulfilment.md` records implementation and test evidence.
+- **Completion evidence:** `docs/implementation-logs/2026-10-07_sgr-p2-02-staff-order-fulfilment.md` records initial implementation and test evidence. `SGR-MAINT-06` (`2026-12-21`) subsequently hardened `FulfillOrder` (removing the hardcoded warehouse ID fallback, checking `(quantity - quantityAllocated) >= unfulfilledQty`, removing synthetic `'FULFILLED'` fallback, selecting `fulfillments.at(-1)`) and `src/mock/server.ts` (enforcing `MANAGE_ORDERS` on `order(id:)` and validating line/warehouse/stock in `orderFulfill`). Separate live pinned-Docker acceptance for `SGR-P2-02` remains a separately authorised follow-up per ADR-009 and owner decision `Q6(a)`.
+
+#### Risk SGR-MAINT-06: XPS-01 Tranche 2 remediation, Cucumber 13 and Serenity 3.50 alignment, fail-closed gates, functional fixes and weekly dependency audit — Score: 16
+
+**Priority Score:** Security Impact (6) + Breakage Probability (5) + Maintenance Burden (5) = **16 points**
+**Status:** COMPLETE
+
+**Problem:**
+**Status: Implemented and locally verified 2026-12-21 under owner-approved plan `SGR-MAINT-06 v1` (`Q1` to `Q6` as recommended `(a)`); PR open awaiting owner merge. Priority: MEDIUM.** Consolidated Tranche 2 maintenance pass under `XPS-01` (Decisions D1, D2, D4, D6) addressing all verified residual findings from the Antigravity Gemini 4 v1 code review (`R-01` to `R-08`, net of PRs #31, #33, #34, #35 and #36):
+
+- **Workstream A (Dependencies & Audit):** Upgraded `@cucumber/cucumber` to `13.3.0` and all six `@serenity-js/*` packages to `3.50.0`, retiring Stage A's `zod` override (native `zod@4.6.7`), removing `glob` and `minimatch` completely, adding parent-scoped `overrides["@cucumber/cucumber"].semver: "7.8.6"` (clearing `GHSA-rfgr-cjwv-66j6`), pinning `"portfolio-kanban-generator": "1.2.1"` in `devDependencies` (zero `npx --yes`), and adding `npm run audit:ci`, `scripts/check-dependency-audit.ts`, `docs/dependency-audit-policy.md`, and `.github/workflows/dependency-audit.yml` (Mondays 06:00 UTC + `workflow_dispatch` + path-filtered PR). **Override removal trigger:** delete `overrides["@cucumber/cucumber"].semver` once an upstream `@cucumber/cucumber` release declares `semver >= 7.8.6` natively.
+- **Workstream B (Fail-Closed Gates):** Added shared recursive `src/support/feature-files.ts` across `check-smoke-safety.ts` and `check-reports.ts`; flipped `@smoke` step checks to deny-by-default (`Unmapped Step Violation`) and added a runtime `CallGraphQL` GraphQL AST mutation guard in smoke runs; failed closed on bare/flag-valued `--endpoint`, split `CriticalityLevel.Dangerous` into `dangerous: string[]` across `check-schema-contract.ts` and `monitor-schema.ts`, added `assertValidSchema()` in `loadBaselineSchema()`; centralised and contract-validated all 14 GraphQL operations (`src/screenplay/operations/index.ts`); wired `hasShopName()` into `scripts/wait-for-sut.ts`.
+- **Workstream C (Functional, Mock, Telemetry & Screenplay):** Repaired `FulfillOrder.ts`, hardened `src/mock/server.ts` (`MANAGE_ORDERS` on `order(id:)`, line/warehouse/stock validation, real checkout variant + idempotent delivery subtotal, channel validation, admin role on `tokenRefresh`, 1 MiB body limit), added strict `parsePositiveIntEnv` (`src/support/env.ts`), wired active NFR-1 latency enforcement via `requireTransportSuccess()` (`Q3(a)`), fixed non-object JSON classification and case-insensitive `Authorization`, added `AbortSignal.timeout` + diagnostics in `hooks.ts`/`wait-for-sut.ts`, cleared stale tokens before `RefreshToken` with rotation + zero-error assertions, deleted dead `src/screenplay/actors/index.ts`, adopted `Ensure.that` in `Then` steps (`Q5(a)`), added `@checkout`/`@fulfilment` tags (`Q4(a)`), and aligned `order_fulfilment.feature` to en-GB.
+- **Workstreams D & E (CI Supply Chain & Docs):** Pinned all 5 Actions to verified 40-char SHAs with `persist-credentials: false`, added `concurrency`, `timeout-minutes` and `audit:ci` to `ci.yml`, added `npm run test:dry-run`, added Compose `healthcheck:` blocks validated via `docker compose config --quiet` (Docker-free per `Q6(a)`), added `tests/unit/workflow-gates.spec.ts`, and reconciled all drifted docs and plan index rows.
+
+**Verification evidence:** `npm ci` and `npm ls --all` clean on Node `v24.18.0`; `npm audit --package-lock-only --omit=dev` = `0`, `npm audit --package-lock-only` = `0`, `npm run audit:ci` exit `0`; `npm run lint:kanban` exit `0` offline; `npm run test:dry-run` exit `0` (9 scenarios, 58 steps); `npm run verify` exit `0` (`typecheck` 0 errors, `111/111` unit tests across 23 suites, `check:smoke-safety` 9 scenarios / 3 `@smoke` / 0 violations, `50/50` contract tests across 7 suites covering all 14 operations, `3/3` smoke, `9/9` API, `check:reports` green); all 9 mandatory failing negative controls proved before/after.
+
+Plan: [SGR-MAINT-06 Tranche 2 remediation](implementation-plans/2026-12-21_sgr-maint-06-xps-01-tranche-2-remediation.md). Evidence: [implementation log](implementation-logs/2026-12-21_sgr-maint-06-xps-01-tranche-2-remediation.md).
+
+**Success Criteria:**
+- [x] `npm audit --package-lock-only --omit=dev` and `npm audit --package-lock-only` both report `0` vulnerabilities; Stage A `zod` override retired; `portfolio-kanban-generator@1.2.1` pinned offline.
+- [x] All 9 mandatory failing negative controls fail before fixes and pass after fixes (`111/111` unit, `50/50` contract, `3/3` smoke, `9/9` API).
+- [x] All CI workflows SHA-pinned with `persist-credentials: false`, concurrency, timeouts, `audit:ci`, and weekly `dependency-audit.yml`; Compose healthchecks validated Docker-free.
+- [x] All documentation, ADR-002, backlog v17, and Kanban board reconciled with zero contradictions.
 
 #### Risk SGR-P2-03: NFR-1 & NFR-2: Latency Telemetry & Error Model — Score: 15
 
@@ -252,6 +260,24 @@ Generate navigable Serenity/JS documentation from actual scenario execution and 
 **Record:**
 - **Completion evidence:** PR #19 merged as `7524176cc19921c1bbc5f9ca8959aa3aca9c2ffd`. PR CI `38906564811` and exact-main CI `38906680249` passed, including report artifacts and Pages deployment. Hosted browser checks verified the exact merge revision, API 9/9 and smoke 3/3 at https://gbrooks1970.github.io/saleor-graphql-automation/.
 - **Plan and operation:** `docs/implementation-plans/2026-10-16_sgr-p3-01-living-documentation.md` and `docs/reporting.md`.
+
+#### Risk SGR-MAINT-02: Review compatible remediation for the current dependency audit findings — Score: 12
+
+Original heading: SGR-MAINT-02: current dependency compatibility review and Stage A HIGH remediation.
+**Priority Score:** Security Impact (5) + Breakage Probability (3) + Maintenance Burden (4) = **12 points**
+**Status:** COMPLETE
+
+**Problem:**
+**Status: Stage A merged in PR #26 (`10319df`, 2026-11-04); Stage B closed 2026-12-21 under `SGR-MAINT-06`. Priority: MEDIUM.**
+
+- **Stage A (HIGH, merged 2026-11-04 in PR #26 `10319df`):** Cleared `zod` ([GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)) via temporary parent-scoped override `overrides["@serenity-js/html-reporter"].zod: "4.6.6"`.
+- **Stage B (MODERATE, delivered 2026-12-21 in `SGR-MAINT-06`):** Upgraded `@cucumber/cucumber` from `12.9.0` to `13.3.0` (removing vulnerable `glob@13.0.6` and `minimatch@10.2.6` completely) and aligned all six `@serenity-js/*` packages to `3.50.0` (natively declaring `zod: "4.6.7"` and `semver: "7.8.6"`), retiring the Stage A `zod` override and reaching `0/0` audit vulnerabilities alongside the scoped `@cucumber/cucumber -> semver@7.8.6` override documented in `docs/dependency-audit-policy.md`.
+
+Plans: [SGR-MAINT-02](implementation-plans/2026-11-03_sgr-maint-02-dependency-compatibility.md), [SGR-MAINT-06](implementation-plans/2026-12-21_sgr-maint-06-xps-01-tranche-2-remediation.md). Evidence: [Stage A log](implementation-logs/2026-11-03_sgr-maint-02-dependency-remediation.md), [Stage B / Tranche 2 log](implementation-logs/2026-12-21_sgr-maint-06-xps-01-tranche-2-remediation.md).
+
+**Success Criteria:**
+- [x] Stage A: the HIGH `zod` chain is cleared (`0 HIGH`), merged in PR #26 (`10319df`, 2026-11-04).
+- [x] Stage B: the residual MODERATE `glob` / `minimatch` / `@cucumber/cucumber` chain is resolved through `@cucumber/cucumber@13.3.0` + `@serenity-js/*@3.50.0` and the Stage A `zod` override is retired (`SGR-MAINT-06`, 2026-12-21).
 
 #### Risk SGR-P3-02: Upstream Schema Drift & Alerting Monitor — Score: 11
 
@@ -351,25 +377,26 @@ This section retains the 18 October observations. The dated reconciliation in se
 
 - **Historical update (2026-10-18):** The owner approved a weekly compatible-fix watch for `braces`. The 1 November automation inventory no longer contains that watch; do not recreate it for the withdrawn advisory. Actual failure-alert delivery remains untested.
 
-## 5. Current maintenance status (2026-11-03, statuses current to 2026-12-13)
+## 5. Current maintenance status (2026-11-03, statuses current to 2026-12-21)
 
 | ID | Item | Status | Priority |
 |---|---|---|---|
 | SGR-MAINT-01 | Reconcile the withdrawn braces advisory and obsolete watch claims | Done 2026-11-01; merged in PR #24 (`2449d7d`, 2026-11-02); exact-main CI passed | LOW |
-| SGR-MAINT-02 | Review compatible remediation for the current dependency audit findings | Stage A HIGH remediation delivered 2026-11-03 (`0 HIGH`, `3 MODERATE` remaining); Stage B Cucumber 13 MODERATE option open for separate decision | MEDIUM |
+| SGR-MAINT-02 | Review compatible remediation for the current dependency audit findings | Done 2026-12-21: Stage A merged in PR #26 (`10319df`, 2026-11-04); Stage B Cucumber 13 / Serenity 3.50 delivered in `SGR-MAINT-06` (`zod` override retired) | MEDIUM |
 | SGR-MAINT-03 | Fail the smoke-safety check when it finds no scenarios | Done 2026-12-13; merged in PR #33 (`61fc0cb`); exact-main CI passed | LOW |
 | SGR-MAINT-04 | Check GraphQL response shapes instead of casting `response.json()` | Done 2026-12-13; merged in PR #33 (`61fc0cb`); exact-main CI passed | LOW |
 | SGR-MAINT-05 | Prove the schema contract check fails on a missing or malformed baseline | Done 2026-12-13; merged in PR #33 (`61fc0cb`); exact-main CI passed | MEDIUM |
+| SGR-MAINT-06 | XPS-01 Tranche 2 remediation: Cucumber 13 / Serenity 3.50 alignment, fail-closed gates, functional fixes and weekly dependency audit | Implemented and locally verified 2026-12-21 (`0/0` audit, `111/111` unit, `50/50` contract, `3/3` smoke, `9/9` API); PR open awaiting owner merge | MEDIUM |
 
-Item entries for these rows are in section 2 (SGR-MAINT-02 under MEDIUM Priority; the others under Resolved Risks).
+Item entries for these rows are in section 2 under Resolved Risks.
 
 ### Open backlog summary
 
 | Priority | Open items |
 |---|---:|
 | HIGH | 0 |
-| MEDIUM | 1 (SGR-MAINT-02 — residual MODERATE Cucumber/glob/minimatch chain; Stage A HIGH chain delivered) |
+| MEDIUM | 0 |
 | LOW | 0 |
-| **Total outstanding** | **1** |
+| **Total outstanding** | **0** |
 
-SGR-MAINT-03, SGR-MAINT-04 (LOW) and SGR-MAINT-05 (MEDIUM), the P-15 candidates, were approved, delivered and merged on 2026-12-13 (PR #33); none is outstanding. All 14 roadmap items and seven TRIAGE items remain delivered. Actual failure-alert delivery is an explicit evidence limitation, not an authorised implementation item; settings inspection and successful scheduled runs do not establish receipt.
+All 14 roadmap items, seven TRIAGE items, and six `SGR-MAINT` items are delivered (`SGR-MAINT-06` PR awaiting owner merge authority). Explicit operational boundaries and future triggers: (1) separate live pinned-Docker acceptance for `SGR-P2-02` staff fulfilment remains a separately authorised follow-up per ADR-009 and owner decision `Q6(a)`; (2) active scoped override `overrides["@cucumber/cucumber"].semver: "7.8.6"` carries an explicit removal trigger in [docs/dependency-audit-policy.md](dependency-audit-policy.md); (3) actual failure-alert delivery remains an explicit evidence limitation, not an authorised implementation item.
