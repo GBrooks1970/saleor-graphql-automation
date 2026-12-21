@@ -1,27 +1,8 @@
 import { Task, type Actor } from '@serenity-js/core';
 import { CallGraphQL } from '../abilities/CallGraphQL.js';
 import { requireTransportSuccess } from '../errors/index.js';
+import { TOKEN_CREATE_MUTATION } from '../operations/index.js';
 import { TokenCreatePayload } from '../questions/TheToken.js';
-
-const TOKEN_CREATE_MUTATION = `
-  mutation TokenCreate($email: String!, $password: String!) {
-    tokenCreate(email: $email, password: $password) {
-      token
-      refreshToken
-      csrfToken
-      user {
-        id
-        email
-        isStaff
-      }
-      errors {
-        field
-        message
-        code
-      }
-    }
-  }
-`;
 
 export class Authenticate extends Task {
   static withCredentials(email: string, password: string): Authenticate {

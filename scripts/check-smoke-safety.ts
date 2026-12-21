@@ -20,6 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Parser, AstBuilder, GherkinClassicTokenMatcher, compile } from '@cucumber/gherkin';
 import { IdGenerator } from '@cucumber/messages';
+import { collectFeatureFiles } from '../src/support/feature-files.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -84,21 +85,52 @@ export const KNOWN_STEP_OPERATIONS: StepOperationMapping[] = [
   { pattern: /^all order lines should be marked as fulfilled$/, operationType: 'assertion' },
 ];
 
-export function findMutatingStep(stepText: string): { step: string; operationName: string } | null {
+const MUTATION_HEURISTIC_PATTERN = /\b(mutation|checkout|charged?|tokenCreate|tokenRefresh)\b/i;
+
+export type SmokeStepClassification =
+  | { allowed: true; operationType: 'query' | 'assertion' | 'setup'; operationName?: string }
+  | { allowed: false; kind: 'mutation'; step: string; operationName: string }
+  | { allowed: false; kind: 'unmapped'; step: string; heuristicHint: boolean };
+
+export function classifySmokeStep(stepText: string): SmokeStepClassification {
   for (const mapping of KNOWN_STEP_OPERATIONS) {
     if (mapping.pattern.test(stepText)) {
       if (mapping.operationType === 'mutation') {
         return {
+          allowed: false,
+          kind: 'mutation',
           step: stepText,
           operationName: mapping.operationName || 'unknown-mutation',
         };
       }
-      return null;
+      return {
+        allowed: true,
+        operationType: mapping.operationType,
+        operationName: mapping.operationName,
+      };
     }
   }
 
-  // Fallback heuristic: reject explicit mutation keywords in step text
-  if (/\b(mutation|checkout|charged?|tokenCreate|tokenRefresh)\b/i.test(stepText)) {
+  return {
+    allowed: false,
+    kind: 'unmapped',
+    step: stepText,
+    heuristicHint: MUTATION_HEURISTIC_PATTERN.test(stepText),
+  };
+}
+
+export function findMutatingStep(stepText: string): { step: string; operationName: string } | null {
+  const classification = classifySmokeStep(stepText);
+  if (classification.allowed) {
+    return null;
+  }
+  if (classification.kind === 'mutation') {
+    return {
+      step: classification.step,
+      operationName: classification.operationName,
+    };
+  }
+  if (classification.heuristicHint) {
     return {
       step: stepText,
       operationName: 'heuristic-mutation-detected',
@@ -132,8 +164,9 @@ function hasFeature(content: string, filename: string): boolean {
   const parser = new Parser(new AstBuilder(IdGenerator.uuid()), new GherkinClassicTokenMatcher());
   try {
     return Boolean(parser.parse(content)?.feature);
-  } catch (err: any) {
-    console.error(`[check-smoke-safety] Could not parse ${filename}: ${err?.message || err}`);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[check-smoke-safety] Could not parse ${filename}: ${message}`);
     return false;
   }
 }
@@ -151,7 +184,7 @@ export function validateSmokeSafety(featuresDir: string = FEATURES_DIR): {
     };
   }
 
-  const featureFiles = fs.readdirSync(featuresDir).filter((f) => f.endsWith('.feature'));
+  const featureFiles = collectFeatureFiles(featuresDir);
   const allScenarios: ScenarioTagInfo[] = [];
   const violations: string[] = [];
 
@@ -185,13 +218,22 @@ export function validateSmokeSafety(featuresDir: string = FEATURES_DIR): {
         );
       }
 
-      // Layer 2: Mutation Operation Inspection in Steps
+      // Layer 2: Deny-by-default Mutation & Step Classification Inspection
       for (const step of s.steps) {
-        const mutating = findMutatingStep(step);
-        if (mutating) {
-          violations.push(
-            `Operation Violation in [${s.file}] "${s.scenarioName}": step "${step}" executes mutation operation "${mutating.operationName}". Smoke scenarios must execute read-only queries only.`
-          );
+        const classification = classifySmokeStep(step);
+        if (!classification.allowed) {
+          if (classification.kind === 'mutation') {
+            violations.push(
+              `Operation Violation in [${s.file}] "${s.scenarioName}": step "${step}" executes mutation operation "${classification.operationName}". Smoke scenarios must execute read-only queries only.`
+            );
+          } else {
+            const hint = classification.heuristicHint
+              ? ' (mutation keyword heuristic also matched)'
+              : '';
+            violations.push(
+              `Unmapped Step Violation in [${s.file}] "${s.scenarioName}": step "${step}" is not registered as read-only in KNOWN_STEP_OPERATIONS${hint}.`
+            );
+          }
         }
       }
     }

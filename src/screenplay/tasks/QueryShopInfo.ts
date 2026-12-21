@@ -1,19 +1,8 @@
 import { Task, type Actor } from '@serenity-js/core';
 import { CallGraphQL } from '../abilities/CallGraphQL.js';
 import { requireOperationPayload } from '../errors/index.js';
+import { GET_SHOP_INFO_QUERY } from '../operations/index.js';
 import { ShopData } from '../questions/TheShopInfo.js';
-
-const SHOP_QUERY = `
-  query GetShopInfo {
-    shop {
-      name
-      description
-      defaultCountry {
-        code
-      }
-    }
-  }
-`;
 
 export class QueryShopInfo extends Task {
   static toVerifyHealth(): QueryShopInfo {
@@ -26,7 +15,7 @@ export class QueryShopInfo extends Task {
 
   async performAs(actor: Actor): Promise<void> {
     const ability = CallGraphQL.as(actor);
-    const response = await ability.execute<{ shop: ShopData }>(SHOP_QUERY);
+    const response = await ability.execute<{ shop: ShopData }>(GET_SHOP_INFO_QUERY);
     requireOperationPayload('GetShopInfo', response, response.data?.shop);
   }
 }

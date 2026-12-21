@@ -1,17 +1,8 @@
 import { Task, type Actor } from '@serenity-js/core';
 import { CallGraphQL } from '../abilities/CallGraphQL.js';
 import { requireOperationPayload } from '../errors/index.js';
+import { GET_CURRENT_USER_QUERY } from '../operations/index.js';
 import { UserSummary } from '../questions/TheToken.js';
-
-const ME_QUERY = `
-  query GetCurrentUser {
-    me {
-      id
-      email
-      isStaff
-    }
-  }
-`;
 
 export class QueryCurrentUser extends Task {
   static profile(): QueryCurrentUser {
@@ -24,7 +15,7 @@ export class QueryCurrentUser extends Task {
 
   async performAs(actor: Actor): Promise<void> {
     const ability = CallGraphQL.as(actor);
-    const response = await ability.execute<{ me: UserSummary }>(ME_QUERY);
+    const response = await ability.execute<{ me: UserSummary }>(GET_CURRENT_USER_QUERY);
     requireOperationPayload('GetCurrentUser', response, response.data?.me);
   }
 }

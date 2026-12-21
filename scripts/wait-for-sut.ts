@@ -5,6 +5,8 @@
  * A pure TCP socket check is insufficient because Uvicorn and Django need time to initialise.
  */
 
+import { hasShopName } from '../src/support/graphql-shapes.js';
+
 const ENDPOINT = process.env.SALEOR_GRAPHQL_URL || 'http://localhost:8000/graphql/';
 const TIMEOUT_MS = parseInt(process.env.SUT_TIMEOUT_MS || '60000', 10);
 const INTERVAL_MS = 2000;
@@ -21,8 +23,8 @@ async function checkReadiness(): Promise<boolean> {
       return false;
     }
 
-    const body = (await res.json()) as { data?: { shop?: { name?: string } } };
-    return Boolean(body?.data?.shop?.name);
+    const body: unknown = await res.json();
+    return hasShopName(body);
   } catch {
     return false;
   }

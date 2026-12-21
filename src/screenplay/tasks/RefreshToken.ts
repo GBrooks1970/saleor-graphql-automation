@@ -1,20 +1,8 @@
 import { Task, type Actor } from '@serenity-js/core';
 import { CallGraphQL } from '../abilities/CallGraphQL.js';
 import { requireTransportSuccess } from '../errors/index.js';
+import { TOKEN_REFRESH_MUTATION } from '../operations/index.js';
 import { TokenRefreshPayload } from '../questions/TheToken.js';
-
-const TOKEN_REFRESH_MUTATION = `
-  mutation TokenRefresh($refreshToken: String!) {
-    tokenRefresh(refreshToken: $refreshToken) {
-      token
-      errors {
-        field
-        message
-        code
-      }
-    }
-  }
-`;
 
 export class RefreshToken extends Task {
   static using(refreshToken: string): RefreshToken {

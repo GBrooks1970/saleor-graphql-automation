@@ -1,5 +1,10 @@
 import { Ability } from '@serenity-js/core';
-import { GraphQLLatencyError, type GraphQLErrorCategory } from '../errors/GraphQLOperationError.js';
+import { parse, type DocumentNode } from 'graphql';
+import {
+  GraphQLLatencyError,
+  GraphQLOperationError,
+  type GraphQLErrorCategory,
+} from '../errors/GraphQLOperationError.js';
 
 export interface GraphQLErrorLocation {
   line: number;
@@ -36,18 +41,29 @@ export class CallGraphQL extends Ability {
   static using(
     endpoint: string = process.env.SALEOR_GRAPHQL_URL || 'http://localhost:8000/graphql/',
     defaultHeaders: Record<string, string> = {},
-    options?: { timeoutMs?: number; maxLatencyMs?: number }
+    options?: { timeoutMs?: number; maxLatencyMs?: number; readOnly?: boolean }
   ): CallGraphQL {
-    return new CallGraphQL(endpoint, defaultHeaders, options?.timeoutMs, options?.maxLatencyMs);
+    return new CallGraphQL(
+      endpoint,
+      defaultHeaders,
+      options?.timeoutMs,
+      options?.maxLatencyMs,
+      options?.readOnly
+    );
   }
 
   constructor(
     private readonly endpoint: string,
     private readonly defaultHeaders: Record<string, string> = {},
     private defaultTimeoutMs: number = parseInt(process.env.SALEOR_GRAPHQL_TIMEOUT_MS || '15000', 10),
-    private defaultMaxLatencyMs: number = parseInt(process.env.SALEOR_GRAPHQL_MAX_LATENCY_MS || '2000', 10)
+    private defaultMaxLatencyMs: number = parseInt(process.env.SALEOR_GRAPHQL_MAX_LATENCY_MS || '2000', 10),
+    private readonly readOnly: boolean = false
   ) {
     super();
+  }
+
+  public isReadOnly(): boolean {
+    return this.readOnly;
   }
 
   public setAuthToken(token: string): void {
@@ -108,6 +124,30 @@ export class CallGraphQL extends Ability {
     headers: Record<string, string> = {},
     timeoutMs?: number
   ): Promise<GraphQLResponse<T>> {
+    if (this.readOnly) {
+      let document: DocumentNode;
+      try {
+        document = parse(query);
+      } catch (err: unknown) {
+        throw new GraphQLOperationError(
+          'DOMAIN_ERROR',
+          'ReadOnlySmokeGuard',
+          'Blocked unparseable GraphQL document in read-only smoke mode',
+          { cause: err }
+        );
+      }
+      for (const definition of document.definitions) {
+        if (definition.kind === 'OperationDefinition' && definition.operation === 'mutation') {
+          const opName = definition.name?.value ?? 'AnonymousMutation';
+          throw new GraphQLOperationError(
+            'DOMAIN_ERROR',
+            opName,
+            `Blocked GraphQL mutation "${opName}" in read-only smoke mode`
+          );
+        }
+      }
+    }
+
     const effectiveTimeoutMs = timeoutMs ?? this.defaultTimeoutMs;
     const combinedHeaders: Record<string, string> = {
       'Content-Type': 'application/json',

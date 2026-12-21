@@ -166,6 +166,19 @@ describe('Upstream schema monitor', () => {
     assert.equal(JSON.parse(fs.readFileSync(path.join(options.outputDirectory, 'report.json'), 'utf8')).status, 'configuration-error');
   }));
 
+  it('renders CriticalityLevel.Dangerous changes in their own summary section (R-03 / NC-5)', async () => fixture(async (options, serve) => {
+    const baseWithEnum = 'enum Status { OPEN }\ntype Query { status: Status }';
+    const nextWithEnum = 'enum Status { OPEN CLOSED }\ntype Query { status: Status }';
+    fs.writeFileSync(options.baselinePath!, baseWithEnum);
+    const endpoint = await serve((_, response) => response.end(nextWithEnum));
+    const { exitCode, report } = await runSchemaMonitor({ ...options, sourceType: 'sdl', endpoint });
+    assert.equal(exitCode, 0);
+    assert.equal(report.changes?.dangerous.length, 1, 'Monitor report must populate changes.dangerous');
+    assert.equal(report.changes?.nonBreaking.length, 0);
+    const summary = fs.readFileSync(path.join(options.outputDirectory, 'summary.md'), 'utf8');
+    assert.match(summary, /## Dangerous changes: 1/);
+  }));
+
   it('returns a non-zero CLI exit with no target even when the general Saleor endpoint is configured', async () => {
     const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
     const status = await new Promise<number | null>((resolve, reject) => {

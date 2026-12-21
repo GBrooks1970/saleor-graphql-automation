@@ -1,7 +1,7 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert';
 import { CallGraphQL } from '../../src/screenplay/abilities/CallGraphQL.js';
-import { GraphQLLatencyError } from '../../src/screenplay/errors/index.js';
+import { GraphQLLatencyError, GraphQLOperationError } from '../../src/screenplay/errors/index.js';
 
 describe('CallGraphQL Ability (Unit Tests)', () => {
   const originalFetch = globalThis.fetch;
@@ -227,5 +227,49 @@ describe('CallGraphQL Ability (Unit Tests)', () => {
         return true;
       }
     );
+  });
+
+  it('blocks GraphQL mutations before fetch() when readOnly smoke mode is enabled (R-01 / NC-3)', async () => {
+    let fetchCalled = false;
+    globalThis.fetch = async () => {
+      fetchCalled = true;
+      return {
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        headers: new Headers(),
+        json: async () => ({ data: {} }),
+      } as Response;
+    };
+
+    const ability = CallGraphQL.using('http://test-server/graphql', {}, { readOnly: true });
+    assert.strictEqual(ability.isReadOnly(), true);
+
+    await assert.rejects(
+      () => ability.execute('mutation { checkoutComplete(id: "1") { confirmationNeeded } }'),
+      (err: unknown) => {
+        assert.ok(err instanceof GraphQLOperationError);
+        assert.strictEqual(err.category, 'DOMAIN_ERROR');
+        assert.match(err.message, /Blocked GraphQL mutation/);
+        return true;
+      }
+    );
+    assert.strictEqual(fetchCalled, false, 'Read-only smoke guard must block mutations before calling fetch()');
+
+    // Also blocks unparseable GraphQL documents before fetch()
+    await assert.rejects(
+      () => ability.execute('mutation {{{ broken'),
+      (err: unknown) => {
+        assert.ok(err instanceof GraphQLOperationError);
+        assert.match(err.message, /unparseable GraphQL/);
+        return true;
+      }
+    );
+    assert.strictEqual(fetchCalled, false);
+
+    // Still allows read-only queries
+    const queryResult = await ability.execute('{ shop { name } }');
+    assert.strictEqual(fetchCalled, true);
+    assert.strictEqual(queryResult.status, 200);
   });
 });

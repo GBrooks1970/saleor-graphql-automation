@@ -25,7 +25,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildSchema, getIntrospectionQuery, buildClientSchema, GraphQLSchema } from 'graphql';
+import { assertValidSchema, buildSchema, getIntrospectionQuery, buildClientSchema, GraphQLSchema } from 'graphql';
 import { diff, CriticalityLevel } from '@graphql-inspector/core';
 import { isIntrospectionData } from '../src/support/graphql-shapes.js';
 
@@ -40,6 +40,8 @@ export interface ContractValidationResult {
   breaking: string[];
   /** Built-in GraphQL specification directive differences classified per ADR-010 */
   directiveSpecDifferences: string[];
+  /** Dangerous changes (e.g. enum value additions or input default changes) */
+  dangerous: string[];
   /** Non-breaking additions and enhancements */
   nonBreaking: string[];
   /** Total count of all detected differences */
@@ -75,7 +77,9 @@ export function isBuiltInDirectiveSpecDifference(change: InspectorChange | { typ
 
 export async function loadBaselineSchema(baselinePath: string = BASELINE_PATH): Promise<GraphQLSchema> {
   const content = fs.readFileSync(baselinePath, 'utf8');
-  return buildSchema(content);
+  const schema = buildSchema(content);
+  assertValidSchema(schema);
+  return schema;
 }
 
 export async function fetchLiveSchema(endpoint: string, timeoutMs = 15000): Promise<GraphQLSchema | null> {
@@ -108,8 +112,9 @@ export async function fetchLiveSchema(endpoint: string, timeoutMs = 15000): Prom
     }
 
     return buildClientSchema(data as unknown as Parameters<typeof buildClientSchema>[0]);
-  } catch (err: any) {
-    console.error(`[check-schema-contract] Failed to connect to ${endpoint}: ${err?.message || err}`);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[check-schema-contract] Failed to connect to ${endpoint}: ${message}`);
     return null;
   }
 }
@@ -122,6 +127,7 @@ export async function validateContract(
 
   const domainBreaking: string[] = [];
   const directiveSpecDifferences: string[] = [];
+  const dangerous: string[] = [];
   const nonBreaking: string[] = [];
 
   for (const change of changes) {
@@ -131,6 +137,8 @@ export async function validateContract(
       } else {
         domainBreaking.push(change.message);
       }
+    } else if (change.criticality.level === CriticalityLevel.Dangerous) {
+      dangerous.push(change.message);
     } else {
       nonBreaking.push(change.message);
     }
@@ -140,6 +148,7 @@ export async function validateContract(
     domainBreaking,
     breaking: domainBreaking,
     directiveSpecDifferences,
+    dangerous,
     nonBreaking,
     allChangesCount: changes.length,
   };
@@ -159,26 +168,38 @@ export async function runContractCheck(
   let baseline: GraphQLSchema;
   try {
     baseline = await loadBaselineSchema(baselinePath);
-  } catch (err: any) {
-    console.error(`[check-schema-contract] FAIL-CLOSED: baseline ${baselinePath} could not be loaded: ${err?.message || err}`);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[check-schema-contract] FAIL-CLOSED: baseline ${baselinePath} could not be loaded: ${message}`);
     return 1;
   }
   const typesCount = Object.keys(baseline.getTypeMap()).length;
   console.log(`[check-schema-contract] Loaded baseline schema with ${typesCount} types.`);
 
+  const endpointArgIndex = args.indexOf('--endpoint');
+  const hasEndpointFlag = endpointArgIndex !== -1;
   const isLiveRequested =
     args.includes('--live') ||
-    args.includes('--endpoint') ||
+    hasEndpointFlag ||
     Boolean(process.env.SALEOR_GRAPHQL_URL);
   let liveUrl: string | undefined;
 
-  const endpointArgIndex = args.indexOf('--endpoint');
-  if (endpointArgIndex !== -1 && args[endpointArgIndex + 1]) {
-    liveUrl = args[endpointArgIndex + 1];
+  if (hasEndpointFlag) {
+    const candidate = args[endpointArgIndex + 1]?.trim();
+    if (!candidate || candidate.startsWith('--')) {
+      console.error('[check-schema-contract] FAIL-CLOSED: --endpoint requires a target GraphQL URL.');
+      return 1;
+    }
+    liveUrl = candidate;
   } else if (process.env.SALEOR_GRAPHQL_URL) {
     liveUrl = process.env.SALEOR_GRAPHQL_URL;
   } else if (args.includes('--live')) {
     liveUrl = 'http://127.0.0.1:8000/graphql/';
+  }
+
+  if (isLiveRequested && !liveUrl) {
+    console.error('[check-schema-contract] FAIL-CLOSED: --endpoint requires a target GraphQL URL.');
+    return 1;
   }
 
   if (isLiveRequested && liveUrl) {
@@ -196,6 +217,7 @@ export async function runContractCheck(
 
     console.log(`[check-schema-contract] Inspected ${result.allChangesCount} total changes:`);
     console.log(`  - Domain breaking changes: ${result.domainBreaking.length}`);
+    console.log(`  - Dangerous changes: ${result.dangerous.length}`);
     console.log(`  - Built-in specification directive differences: ${result.directiveSpecDifferences.length}`);
     console.log(`  - Non-breaking changes / enhancements: ${result.nonBreaking.length}`);
 
@@ -203,6 +225,11 @@ export async function runContractCheck(
       console.error(`[check-schema-contract] FOUND ${result.domainBreaking.length} DOMAIN BREAKING CHANGES:`);
       result.domainBreaking.forEach((b) => console.error(`  - ${b}`));
       return 1;
+    }
+
+    if (result.dangerous.length > 0) {
+      console.log(`[check-schema-contract] Detected ${result.dangerous.length} dangerous changes for review:`);
+      result.dangerous.forEach((d) => console.log(`  ! ${d}`));
     }
 
     if (result.directiveSpecDifferences.length > 0) {
