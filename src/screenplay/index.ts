@@ -1,5 +1,4 @@
 export * from './abilities/CallGraphQL.js';
-export * from './actors/index.js';
 export * from './errors/index.js';
 export * from './questions/TheShopInfo.js';
 export * from './questions/TheProducts.js';

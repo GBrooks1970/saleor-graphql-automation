@@ -196,4 +196,63 @@ describe('Staff order fulfilment mock (FR-5)', () => {
     assert.strictEqual(result.data.orderFulfill.order, null);
     assert.strictEqual(result.data.orderFulfill.errors[0].code, 'NOT_FOUND');
   });
+
+  it('rejects unauthenticated and non-staff queries to order(id:) (R-02 / NC-7)', async () => {
+    const { orderId } = await seedConfirmedOrder();
+
+    const unauth = await execute(GET_ORDER_DETAILS_QUERY, { id: orderId });
+    assert.ok(Array.isArray(unauth.errors) && unauth.errors.length > 0, 'Unauthenticated order(id:) must fail');
+    assert.match(unauth.errors[0].message, /MANAGE_ORDERS/);
+
+    const customer = await execute(
+      GET_ORDER_DETAILS_QUERY,
+      { id: orderId },
+      'mock-jwt-token-ey1234567890'
+    );
+    assert.ok(Array.isArray(customer.errors) && customer.errors.length > 0, 'Non-staff order(id:) must fail');
+    assert.match(customer.errors[0].message, /MANAGE_ORDERS/);
+  });
+
+  it('rejects unknown orderLineId, unknown warehouse, and quantity exceeding stock in orderFulfill (R-02 / NC-7)', async () => {
+    const { orderId, lineId, warehouseId } = await seedConfirmedOrder();
+
+    const badLine = await execute(
+      FULFILL_ORDER_MUTATION,
+      {
+        order: orderId,
+        input: {
+          lines: [{ orderLineId: 'T3JkZXJMaW5lOm5vbmU=', stocks: [{ warehouse: warehouseId, quantity: 1 }] }],
+        },
+      },
+      'mock-jwt-token-admin-ey99999'
+    );
+    assert.strictEqual(badLine.data.orderFulfill.order, null);
+    assert.strictEqual(badLine.data.orderFulfill.errors[0].code, 'NOT_FOUND');
+
+    const badWarehouse = await execute(
+      FULFILL_ORDER_MUTATION,
+      {
+        order: orderId,
+        input: {
+          lines: [{ orderLineId: lineId, stocks: [{ warehouse: 'V2FyZWhvdXNlOm5vbmU=', quantity: 1 }] }],
+        },
+      },
+      'mock-jwt-token-admin-ey99999'
+    );
+    assert.strictEqual(badWarehouse.data.orderFulfill.order, null);
+    assert.strictEqual(badWarehouse.data.orderFulfill.errors[0].code, 'INVALID');
+
+    const tooMuchQty = await execute(
+      FULFILL_ORDER_MUTATION,
+      {
+        order: orderId,
+        input: {
+          lines: [{ orderLineId: lineId, stocks: [{ warehouse: warehouseId, quantity: 999 }] }],
+        },
+      },
+      'mock-jwt-token-admin-ey99999'
+    );
+    assert.strictEqual(tooMuchQty.data.orderFulfill.order, null);
+    assert.strictEqual(tooMuchQty.data.orderFulfill.errors[0].code, 'INSUFFICIENT_STOCK');
+  });
 });

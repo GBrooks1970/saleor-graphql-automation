@@ -1,7 +1,11 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert';
 import { CallGraphQL } from '../../src/screenplay/abilities/CallGraphQL.js';
-import { GraphQLLatencyError, GraphQLOperationError } from '../../src/screenplay/errors/index.js';
+import {
+  GraphQLLatencyError,
+  GraphQLOperationError,
+  requireTransportSuccess,
+} from '../../src/screenplay/errors/index.js';
 
 describe('CallGraphQL Ability (Unit Tests)', () => {
   const originalFetch = globalThis.fetch;
@@ -71,7 +75,7 @@ describe('CallGraphQL Ability (Unit Tests)', () => {
     assert.strictEqual(result.errorCategory, undefined);
     assert.ok(result.latencyMs >= 0);
 
-    const last = ability.getLastResponse();
+    const last = ability.getLastResponse<{ shop: { name: string } }>();
     assert.strictEqual(last?.data?.shop?.name, 'Saleor e-commerce');
   });
 
@@ -271,5 +275,90 @@ describe('CallGraphQL Ability (Unit Tests)', () => {
     const queryResult = await ability.execute('{ shop { name } }');
     assert.strictEqual(fetchCalled, true);
     assert.strictEqual(queryResult.status, 200);
+  });
+
+  it('rejects non-numeric, zero, or negative environment timeout/latency variables instead of producing NaN (R-04 / NC-8)', () => {
+    const prevTimeout = process.env.SALEOR_GRAPHQL_TIMEOUT_MS;
+    const prevLatency = process.env.SALEOR_GRAPHQL_MAX_LATENCY_MS;
+    try {
+      process.env.SALEOR_GRAPHQL_TIMEOUT_MS = 'invalid';
+      assert.throws(() => CallGraphQL.using('http://test-server/graphql'), /SALEOR_GRAPHQL_TIMEOUT_MS/);
+
+      process.env.SALEOR_GRAPHQL_TIMEOUT_MS = '0';
+      assert.throws(() => CallGraphQL.using('http://test-server/graphql'), /SALEOR_GRAPHQL_TIMEOUT_MS/);
+
+      delete process.env.SALEOR_GRAPHQL_TIMEOUT_MS;
+      process.env.SALEOR_GRAPHQL_MAX_LATENCY_MS = '-50';
+      assert.throws(() => CallGraphQL.using('http://test-server/graphql'), /SALEOR_GRAPHQL_MAX_LATENCY_MS/);
+    } finally {
+      if (prevTimeout === undefined) delete process.env.SALEOR_GRAPHQL_TIMEOUT_MS;
+      else process.env.SALEOR_GRAPHQL_TIMEOUT_MS = prevTimeout;
+      if (prevLatency === undefined) delete process.env.SALEOR_GRAPHQL_MAX_LATENCY_MS;
+      else process.env.SALEOR_GRAPHQL_MAX_LATENCY_MS = prevLatency;
+    }
+  });
+
+  it('classifies HTTP 200 non-object JSON payloads (null, array) as INVALID_JSON preserving HTTP status (R-04 / NC-8)', async () => {
+    for (const badPayload of [null, [], 'plain-string', 42]) {
+      globalThis.fetch = async () =>
+        ({
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => badPayload,
+        }) as Response;
+
+      const ability = CallGraphQL.using('http://test-server/graphql');
+      const result = await ability.execute('{ shop { name } }');
+      assert.strictEqual(result.status, 200, 'HTTP status 200 must be preserved for non-object JSON');
+      assert.strictEqual(result.errorCategory, 'INVALID_JSON', 'Non-object JSON must be classified as INVALID_JSON');
+    }
+  });
+
+  it('detects existing authorization header case-insensitively before injecting Bearer token (R-04)', async () => {
+    let capturedHeaders: Record<string, string> = {};
+    globalThis.fetch = async (_input, init) => {
+      capturedHeaders = init?.headers as Record<string, string>;
+      return {
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        headers: new Headers(),
+        json: async () => ({ data: { shop: { name: 'Saleor' } } }),
+      } as Response;
+    };
+
+    const ability = CallGraphQL.using('http://test-server/graphql');
+    ability.setAuthToken('actor-token');
+    await ability.execute('{ shop { name } }', undefined, { authorization: 'Bearer custom-override' });
+
+    assert.strictEqual(capturedHeaders['authorization'], 'Bearer custom-override');
+    assert.strictEqual(capturedHeaders['Authorization'], undefined, 'Must not inject duplicate Authorization header');
+  });
+
+  it('enforces NFR-1 maxLatencyMs actively through requireTransportSuccess (Q3(a) / R-04 / NC-8)', async () => {
+    globalThis.fetch = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      return {
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        headers: new Headers(),
+        json: async () => ({ data: { shop: { name: 'Saleor' } } }),
+      } as Response;
+    };
+
+    const ability = CallGraphQL.using('http://test-server/graphql', {}, { maxLatencyMs: 5 });
+    const response = await ability.execute('{ shop { name } }');
+    assert.throws(
+      () => requireTransportSuccess('GetShopInfo', response),
+      (err: unknown) => {
+        assert.ok(err instanceof GraphQLLatencyError);
+        assert.strictEqual(err.operation, 'GetShopInfo');
+        assert.strictEqual(err.maxLatencyMs, 5);
+        return true;
+      }
+    );
   });
 });

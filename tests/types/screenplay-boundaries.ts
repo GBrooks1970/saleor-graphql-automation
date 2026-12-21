@@ -19,6 +19,8 @@ import { type SetCheckoutShippingAddress } from '../../src/screenplay/tasks/SetC
 export function rejectInvalidScenarioState(world: SaleorWorld): void {
   // @ts-expect-error Credentials require a string password.
   world.credentials = { email: 'customer@example.com', password: 123 };
+  // @ts-expect-error A previous access token is a string.
+  world.previousAccessToken = 123;
   // @ts-expect-error A refresh token is a string.
   world.savedRefreshToken = 123;
   // @ts-expect-error A checkout channel is a string.

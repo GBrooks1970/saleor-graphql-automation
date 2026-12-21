@@ -80,8 +80,8 @@ export const KNOWN_STEP_OPERATIONS: StepOperationMapping[] = [
   { pattern: /^the staff member locates the placed order$/, operationType: 'query', operationName: 'GetOrderDetails' },
   { pattern: /^the order status should be /, operationType: 'assertion' },
   { pattern: /^the order should have \d+ unfulfilled lines?$/, operationType: 'assertion' },
-  { pattern: /^the staff member fulfills all order lines from available warehouse stock$/, operationType: 'mutation', operationName: 'orderFulfill' },
-  { pattern: /^the order should record \d+ successful fulfillment$/, operationType: 'assertion' },
+  { pattern: /^the staff member fulfils all order lines from available warehouse stock$/, operationType: 'mutation', operationName: 'orderFulfill' },
+  { pattern: /^the order should record \d+ successful fulfilment$/, operationType: 'assertion' },
   { pattern: /^all order lines should be marked as fulfilled$/, operationType: 'assertion' },
 ];
 

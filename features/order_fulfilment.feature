@@ -1,4 +1,4 @@
-@api @mutating
+@api @mutating @fulfilment
 Feature: Staff order fulfilment lifecycle (FR-5)
 
   As a warehouse or operations staff member
@@ -9,7 +9,7 @@ Feature: Staff order fulfilment lifecycle (FR-5)
     Given an administrator can record checkout transactions
     And a staff member is authenticated to manage orders
 
-  Scenario: Staff member fulfills an unfulfilled customer order
+  Scenario: Staff member fulfils an unfulfilled customer order
     When the customer selects an available product variant in channel "default-channel"
     And creates a checkout containing 1 item
     And attaches valid shipping and billing addresses
@@ -19,7 +19,7 @@ Feature: Staff order fulfilment lifecycle (FR-5)
     And the staff member locates the placed order
     Then the order status should be "UNFULFILLED"
     And the order should have 1 unfulfilled line
-    When the staff member fulfills all order lines from available warehouse stock
+    When the staff member fulfils all order lines from available warehouse stock
     Then the order status should be "FULFILLED"
-    And the order should record 1 successful fulfillment
+    And the order should record 1 successful fulfilment
     And all order lines should be marked as fulfilled

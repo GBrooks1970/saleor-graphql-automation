@@ -1,4 +1,5 @@
 import { Given, When, Then } from '@cucumber/cucumber';
+import { Ensure, equals, isPresent } from '@serenity-js/assertions';
 import { actorCalled } from '@serenity-js/core';
 import assert from 'node:assert';
 import { CallGraphQL } from '../../src/screenplay/abilities/CallGraphQL.js';
@@ -60,11 +61,13 @@ Then('a confirmed order should be created', async function () {
   const checkout = await actorCalled('Customer').answer(TheCheckout.state());
   const order = await actorCalled('Customer').answer(TheOrder.placed());
 
-  assert.ok(order.id, 'Completed checkout must return an order ID');
-  assert.ok(order.number, 'Completed checkout must return an order number');
-  assert.strictEqual(order.status, 'UNFULFILLED');
-  assert.strictEqual(order.total.currency, checkout.total.currency);
-  assert.strictEqual(order.total.amount, checkout.total.amount);
+  await actorCalled('Customer').attemptsTo(
+    Ensure.that(order.id, isPresent()),
+    Ensure.that(order.number, isPresent()),
+    Ensure.that(order.status, equals('UNFULFILLED')),
+    Ensure.that(order.total.currency, equals(checkout.total.currency)),
+    Ensure.that(order.total.amount, equals(checkout.total.amount))
+  );
   console.log(
     `[Checkout Evidence] Order #${order.number}: status=${order.status}, `
       + `paymentStatus=${order.paymentStatus}, chargeStatus=${order.chargeStatus}, `
@@ -73,9 +76,8 @@ Then('a confirmed order should be created', async function () {
 });
 
 Then('the order should be fully charged', async function () {
-  const paymentStatus = await actorCalled('Customer').answer(TheOrder.paymentStatus());
-  const chargeStatus = await actorCalled('Customer').answer(TheOrder.chargeStatus());
-
-  assert.strictEqual(paymentStatus, 'FULLY_CHARGED');
-  assert.strictEqual(chargeStatus, 'FULL');
+  await actorCalled('Customer').attemptsTo(
+    Ensure.that(TheOrder.paymentStatus(), equals('FULLY_CHARGED')),
+    Ensure.that(TheOrder.chargeStatus(), equals('FULL'))
+  );
 });

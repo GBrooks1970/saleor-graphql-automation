@@ -1,4 +1,5 @@
 import { Given, When, Then } from '@cucumber/cucumber';
+import { Ensure, equals, isGreaterThan, isPresent, isTrue, not } from '@serenity-js/assertions';
 import { actorCalled } from '@serenity-js/core';
 import assert from 'node:assert';
 import { Authenticate } from '../../src/screenplay/tasks/Authenticate.js';
@@ -19,19 +20,21 @@ When('they authenticate with their credentials', async function (this: SaleorWor
 
 Then('a valid JWT token should be returned', async function () {
   const token = await actorCalled('Customer').answer(TheToken.value());
-  assert.ok(token, 'JWT access token must be defined');
-  assert.ok(token.length > 10, 'JWT access token must have meaningful length');
+  await actorCalled('Customer').attemptsTo(
+    Ensure.that(token, isPresent()),
+    Ensure.that(token?.length ?? 0, isGreaterThan(10))
+  );
 });
 
 Then('a refresh token should be present', async function (this: SaleorWorld) {
   const refreshToken = await actorCalled('Customer').answer(TheToken.refreshToken());
-  assert.ok(refreshToken, 'Refresh token must be defined');
+  await actorCalled('Customer').attemptsTo(Ensure.that(refreshToken, isPresent()));
   this.savedRefreshToken = refreshToken;
 });
 
 Then('the user profile email should be {string}', async function (expectedEmail: string) {
   const user = await actorCalled('Customer').answer(TheToken.user());
-  assert.strictEqual(user?.email, expectedEmail);
+  await actorCalled('Customer').attemptsTo(Ensure.that(user?.email, equals(expectedEmail)));
 });
 
 Given('a customer authenticated with {string} and {string}', async function (this: SaleorWorld, email: string, password: string) {
@@ -45,7 +48,7 @@ When('they query their current user profile', async function () {
 
 Then('the authenticated user email should be {string}', async function (expectedEmail: string) {
   const user = await actorCalled('Customer').answer(TheToken.user());
-  assert.strictEqual(user?.email, expectedEmail);
+  await actorCalled('Customer').attemptsTo(Ensure.that(user?.email, equals(expectedEmail)));
 });
 
 Then('the authentication should fail with error code {string}', async function (expectedCode: string) {
@@ -53,19 +56,22 @@ Then('the authentication should fail with error code {string}', async function (
   const graphQLErrorCode = await actorCalled('Customer').answer(TheGraphQLError.code());
 
   const matched = errors.some((e) => e.code === expectedCode) || graphQLErrorCode === expectedCode;
-  assert.ok(
-    matched,
-    `Expected error code '${expectedCode}', got accountErrors=${JSON.stringify(errors)}, graphQLErrorCode=${graphQLErrorCode}`
-  );
+  await actorCalled('Customer').attemptsTo(Ensure.that(matched, isTrue()));
 });
 
 When('they refresh their token using their refresh token', async function (this: SaleorWorld) {
   const token = this.savedRefreshToken;
   assert.ok(token, 'Saved refresh token must be present');
+  this.previousAccessToken = await actorCalled('Customer').answer(TheToken.value());
   await actorCalled('Customer').attemptsTo(RefreshToken.using(token));
 });
 
-Then('a refreshed JWT token should be issued', async function () {
+Then('a refreshed JWT token should be issued', async function (this: SaleorWorld) {
   const token = await actorCalled('Customer').answer(TheToken.value());
-  assert.ok(token, 'Refreshed JWT token must be returned');
+  const errors = await actorCalled('Customer').answer(TheToken.errors());
+  await actorCalled('Customer').attemptsTo(
+    Ensure.that(token, isPresent()),
+    Ensure.that(token, not(equals(this.previousAccessToken))),
+    Ensure.that(errors.length, equals(0))
+  );
 });

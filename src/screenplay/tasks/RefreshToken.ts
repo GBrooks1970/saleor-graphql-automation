@@ -15,6 +15,8 @@ export class RefreshToken extends Task {
 
   async performAs(actor: Actor): Promise<void> {
     const ability = CallGraphQL.as(actor);
+    ability.clearAuthToken();
+
     const response = await ability.execute<{ tokenRefresh: TokenRefreshPayload }>(TOKEN_REFRESH_MUTATION, {
       refreshToken: this.refreshToken,
     });
@@ -24,8 +26,6 @@ export class RefreshToken extends Task {
     const token = response.data?.tokenRefresh?.token;
     if (token) {
       ability.setAuthToken(token);
-    } else {
-      ability.clearAuthToken();
     }
   }
 }

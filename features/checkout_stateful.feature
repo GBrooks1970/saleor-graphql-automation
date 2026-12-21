@@ -1,4 +1,4 @@
-@api @mutating
+@api @mutating @checkout
 Feature: Stateful checkout lifecycle (FR-2)
 
   As a customer purchasing from the storefront

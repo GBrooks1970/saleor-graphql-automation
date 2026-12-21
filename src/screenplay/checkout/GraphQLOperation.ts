@@ -10,6 +10,7 @@ export {
   GraphQLLatencyError,
   formatGraphQLErrors,
   formatDomainErrors,
+  assertResponseLatency,
   requireTransportSuccess,
   requireOperationSuccess,
   requireOperationPayload,
