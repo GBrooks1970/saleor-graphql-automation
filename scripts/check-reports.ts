@@ -6,6 +6,20 @@ import { parseFeatureTags } from './check-smoke-safety.js';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 
+/** The committed implementation Kanban board, generated from docs/backlog.md (P-13). */
+export const KANBAN_BOARD_FILE = 'saleor-graphql-automation_implementation-kanban_v1.html';
+const MIN_BOARD_BYTES = 1024;
+
+/** Copy the committed board into the site at kanban/index.html, refusing a missing, trivial or linked file. */
+export function stageKanbanBoard(reportRoot: string, boardFile: string): void {
+  assert(fs.existsSync(boardFile), `Kanban board missing: ${boardFile}`);
+  const stat = fs.lstatSync(boardFile);
+  assert(stat.isFile() && !stat.isSymbolicLink(), `Kanban board must be a regular file: ${boardFile}`);
+  assert(stat.size >= MIN_BOARD_BYTES, `Kanban board is empty or trivial (${stat.size} bytes): ${boardFile}`);
+  fs.mkdirSync(path.join(reportRoot, 'kanban'), { recursive: true });
+  fs.copyFileSync(boardFile, path.join(reportRoot, 'kanban', 'index.html'));
+}
+
 function record(value: unknown): Record<string, unknown> {
   assert(value !== null && typeof value === 'object' && !Array.isArray(value), 'Expected report object');
   return value as Record<string, unknown>;
@@ -60,11 +74,17 @@ function escapeHtml(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
-export function buildReportSite(reportRoot: string, featuresDirectory: string): void {
-  // A failed validation must never leave a previous successful landing page behind.
+export function buildReportSite(
+  reportRoot: string,
+  featuresDirectory: string,
+  boardFile: string = path.join(projectRoot, KANBAN_BOARD_FILE),
+): void {
+  // A failed validation must never leave a previous successful landing page or board behind.
   fs.rmSync(path.join(reportRoot, 'index.html'), { force: true });
+  fs.rmSync(path.join(reportRoot, 'kanban'), { recursive: true, force: true });
   const smoke = validateReport(path.join(reportRoot, 'smoke'), featuresDirectory, expectedScenarios(featuresDirectory, 'smoke'));
   const api = validateReport(path.join(reportRoot, 'api'), featuresDirectory, expectedScenarios(featuresDirectory, 'api'));
+  stageKanbanBoard(reportRoot, boardFile);
   const target = process.env.SALEOR_GRAPHQL_URL ? 'Explicitly configured Saleor endpoint' : 'Deterministic embedded mock SUT';
   const revision = escapeHtml(process.env.GITHUB_SHA ?? 'Local working tree (may contain uncommitted changes)');
   fs.writeFileSync(path.join(reportRoot, 'index.html'), `<!doctype html>
@@ -75,9 +95,10 @@ export function buildReportSite(reportRoot: string, featuresDirectory: string): 
 <p><strong>Target:</strong> ${target}. These results do not establish pinned Docker readiness or separate live acceptance.</p>
 <a class="suite" href="api/index.html"><strong>Full API suite</strong><br>${api} scenarios passed — all implemented journeys</a>
 <a class="suite" href="smoke/index.html"><strong>Read-only smoke suite</strong><br>${smoke} scenarios passed — a subset of the API suite</a>
+<a class="suite" href="kanban/index.html"><strong>Implementation Kanban board</strong><br>Roadmap and maintenance items, generated from the project backlog</a>
 <p>The suites are separate executions. Their counts must not be added as unique scenario coverage.</p>
 <p><small>Revision: <code>${revision}</code><br>Site validated: ${new Date().toISOString()}</small></p></body></html>\n`);
-  console.log(`[check-reports] Complete reports: smoke=${smoke}, api=${api}; landing page generated.`);
+  console.log(`[check-reports] Complete reports: smoke=${smoke}, api=${api}; Kanban board staged; landing page generated.`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -136,7 +136,9 @@ The gate always starts the embedded SUT unless `SALEOR_GRAPHQL_URL` is explicitl
 | `npm run test:api` | Runs full BDD GraphQL journey suite |
 | `npm run test:checkout` | Runs only the `@mutating` stateful checkout journey |
 | `npm run verify` | Clean reports, typecheck, unit, contract, smoke, API tests, and report integrity |
-| `npm run check:reports` | Validate complete passing smoke/API reports and build the documentation landing page |
+| `npm run check:reports` | Validate complete passing smoke/API reports, stage the Kanban board and build the documentation landing page |
+| `npm run kanban:sync` | Regenerate the implementation Kanban board from `docs/backlog.md` (pinned `portfolio-kanban-generator@1.2.0`) |
+| `npm run lint:kanban` | Fail when the committed Kanban board is out of step with `docs/backlog.md` (runs in CI) |
 | `npm run sut:up` / `npm run sut:down` | Starts or stops the pinned Docker SUT without deleting its seeded volumes |
 | `npm run sut:migrate` / `npm run sut:seed` | Applies Saleor migrations and creates the deterministic sample dataset |
 
@@ -149,6 +151,8 @@ See [design-document.md](design-document.md) and [docs/decision-register.md](doc
 ## Living Documentation
 
 `npm run verify` produces `target/site/serenity/index.html`, linking separate full API and read-only smoke reports. Open it through a local HTTP server; see [reporting instructions](docs/reporting.md) for browsing, CI artifacts and Pages setup. Reports describe the embedded mock SUT by default. [Published living documentation](https://gbrooks1970.github.io/saleor-graphql-automation/) was verified after PR #19 deployment.
+
+The same site publishes the implementation Kanban board at [`/kanban/`](https://gbrooks1970.github.io/saleor-graphql-automation/kanban/). The board, [`saleor-graphql-automation_implementation-kanban_v1.html`](saleor-graphql-automation_implementation-kanban_v1.html), is generated from [`docs/backlog.md`](docs/backlog.md) by the shared `portfolio-kanban-generator@1.2.0` (`risk-block` dialect). After editing the backlog, run `npm run kanban:sync` and commit the board; CI runs `npm run lint:kanban` before `verify` and fails when the two disagree. `check:reports` copies the board into the site and refuses a missing or trivial board.
 
 ## Upstream Schema Monitor
 

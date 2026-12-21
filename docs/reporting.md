@@ -10,7 +10,7 @@ npm run verify
 python -m http.server 8080 --bind 127.0.0.1 --directory target/site/serenity
 ```
 
-Open `http://127.0.0.1:8080`. The landing page links `api/index.html` (all journeys) and `smoke/index.html` (the read-only subset). Each report provides feature narratives, scenario outcomes, timings and nested Screenplay activities. The generated files are ignored by Git.
+Open `http://127.0.0.1:8080`. The landing page links `api/index.html` (all journeys), `smoke/index.html` (the read-only subset) and `kanban/index.html`, the implementation Kanban board. `check:reports` copies the committed `saleor-graphql-automation_implementation-kanban_v1.html` there after both reports pass, and fails on a missing or trivial board; the board's agreement with `docs/backlog.md` is checked separately by `npm run lint:kanban` in CI. Each report provides feature narratives, scenario outcomes, timings and nested Screenplay activities. The generated files are ignored by Git.
 
 The native `@serenity-js/html-reporter` needs no Java or separate BDD CLI. Its version and required `@serenity-js/web` peer are pinned to 3.46.0, matching the installed framework. The Cucumber formatter is the sole stdout formatter: adding another formatter such as `summary` on the same output replaces the adapter and suppresses Serenity events. Console output comes from `ConsoleReporter` instead.
 
