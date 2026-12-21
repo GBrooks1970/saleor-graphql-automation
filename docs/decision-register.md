@@ -13,10 +13,10 @@ This register documents key architectural decisions (ADRs) governing the `saleor
 ---
 
 ## ADR-002: Serenity/JS + Cucumber for BDD & Reporting
-- **Status:** Accepted (2026-09-02)
-- **Context:** Need consistent portfolio alignment with BDD and Screenplay principles.
-- **Decision:** Standardise on Serenity/JS 3.x with Cucumber 12.x and TypeScript.
-- **Consequences:** Provides expressive actor-based vocabulary, narrative living documentation, and structured assertion error reporting.
+- **Status:** Accepted (2026-09-02); amended (2026-12-21, `XPS-01` D4 / `SGR-MAINT-06`)
+- **Context:** Need consistent portfolio alignment with BDD and Screenplay principles while keeping runtime and test dependencies free of known vulnerabilities.
+- **Decision:** Standardise on Serenity/JS 3.50.x (`@serenity-js/core`, `@serenity-js/cucumber`, `@serenity-js/assertions`, `@serenity-js/console-reporter`, `@serenity-js/html-reporter`, `@serenity-js/web`) with Cucumber 13.x (`@cucumber/cucumber@13.3.0`) and TypeScript.
+- **Consequences:** Provides expressive actor-based vocabulary, narrative living documentation, and structured assertion error reporting via `Ensure.that`, while removing vulnerable `glob`/`minimatch` transitive chains from Cucumber 12 and retiring Stage A's temporary `zod` override.
 
 ---
 
