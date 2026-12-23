@@ -1,5 +1,11 @@
 import { Ability } from '@serenity-js/core';
-import { GraphQLLatencyError, type GraphQLErrorCategory } from '../errors/GraphQLOperationError.js';
+import { parse, type DocumentNode } from 'graphql';
+import {
+  assertResponseLatency,
+  GraphQLOperationError,
+  type GraphQLErrorCategory,
+} from '../errors/GraphQLOperationError.js';
+import { parsePositiveIntEnv } from '../../support/env.js';
 
 export interface GraphQLErrorLocation {
   line: number;
@@ -27,27 +33,39 @@ export interface GraphQLResponse<T = Record<string, unknown>> {
   headers: Record<string, string>;
   errorCategory?: GraphQLErrorCategory;
   timeoutMs?: number;
+  maxLatencyMs?: number;
 }
 
 export class CallGraphQL extends Ability {
-  private lastResponse?: GraphQLResponse<any>;
+  private lastResponse?: GraphQLResponse<unknown>;
   private authToken?: string;
 
   static using(
     endpoint: string = process.env.SALEOR_GRAPHQL_URL || 'http://localhost:8000/graphql/',
     defaultHeaders: Record<string, string> = {},
-    options?: { timeoutMs?: number; maxLatencyMs?: number }
+    options?: { timeoutMs?: number; maxLatencyMs?: number; readOnly?: boolean }
   ): CallGraphQL {
-    return new CallGraphQL(endpoint, defaultHeaders, options?.timeoutMs, options?.maxLatencyMs);
+    return new CallGraphQL(
+      endpoint,
+      defaultHeaders,
+      options?.timeoutMs,
+      options?.maxLatencyMs,
+      options?.readOnly
+    );
   }
 
   constructor(
     private readonly endpoint: string,
     private readonly defaultHeaders: Record<string, string> = {},
-    private defaultTimeoutMs: number = parseInt(process.env.SALEOR_GRAPHQL_TIMEOUT_MS || '15000', 10),
-    private defaultMaxLatencyMs: number = parseInt(process.env.SALEOR_GRAPHQL_MAX_LATENCY_MS || '2000', 10)
+    private defaultTimeoutMs: number = parsePositiveIntEnv('SALEOR_GRAPHQL_TIMEOUT_MS', 15000),
+    private defaultMaxLatencyMs: number = parsePositiveIntEnv('SALEOR_GRAPHQL_MAX_LATENCY_MS', 2000),
+    private readonly readOnly: boolean = false
   ) {
     super();
+  }
+
+  public isReadOnly(): boolean {
+    return this.readOnly;
   }
 
   public setAuthToken(token: string): void {
@@ -62,8 +80,8 @@ export class CallGraphQL extends Ability {
     return this.authToken;
   }
 
-  public getLastResponse<T = any>(): GraphQLResponse<T> | undefined {
-    return this.lastResponse;
+  public getLastResponse<T = unknown>(): GraphQLResponse<T> | undefined {
+    return this.lastResponse as GraphQLResponse<T> | undefined;
   }
 
   public getLastError(): GraphQLError | undefined {
@@ -97,9 +115,7 @@ export class CallGraphQL extends Ability {
   public assertLatencyWithin(maxLatencyMs?: number, operation?: string): void {
     const threshold = maxLatencyMs ?? this.defaultMaxLatencyMs;
     const latency = this.getLastLatencyMs();
-    if (latency > threshold) {
-      throw new GraphQLLatencyError(operation || 'GraphQL operation', latency, threshold);
-    }
+    assertResponseLatency(operation || 'GraphQL operation', latency, threshold);
   }
 
   public async execute<T = Record<string, unknown>>(
@@ -108,6 +124,30 @@ export class CallGraphQL extends Ability {
     headers: Record<string, string> = {},
     timeoutMs?: number
   ): Promise<GraphQLResponse<T>> {
+    if (this.readOnly) {
+      let document: DocumentNode;
+      try {
+        document = parse(query);
+      } catch (err: unknown) {
+        throw new GraphQLOperationError(
+          'DOMAIN_ERROR',
+          'ReadOnlySmokeGuard',
+          'Blocked unparseable GraphQL document in read-only smoke mode',
+          { cause: err }
+        );
+      }
+      for (const definition of document.definitions) {
+        if (definition.kind === 'OperationDefinition' && definition.operation === 'mutation') {
+          const opName = definition.name?.value ?? 'AnonymousMutation';
+          throw new GraphQLOperationError(
+            'DOMAIN_ERROR',
+            opName,
+            `Blocked GraphQL mutation "${opName}" in read-only smoke mode`
+          );
+        }
+      }
+    }
+
     const effectiveTimeoutMs = timeoutMs ?? this.defaultTimeoutMs;
     const combinedHeaders: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -116,7 +156,10 @@ export class CallGraphQL extends Ability {
       ...headers,
     };
 
-    if (this.authToken && !combinedHeaders['Authorization']) {
+    const hasAuthorizationHeader = Object.keys(combinedHeaders).some(
+      (key) => key.toLowerCase() === 'authorization'
+    );
+    if (this.authToken && !hasAuthorizationHeader) {
       combinedHeaders['Authorization'] = `Bearer ${this.authToken}`;
     }
 
@@ -145,7 +188,19 @@ export class CallGraphQL extends Ability {
       let json: { data?: T; errors?: GraphQLError[] };
       let invalidJson = false;
       try {
-        json = (await response.json()) as { data?: T; errors?: GraphQLError[] };
+        const parsed: unknown = await response.json();
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+          invalidJson = true;
+          json = {
+            errors: [
+              {
+                message: `Invalid JSON response: expected JSON object payload (HTTP ${response.status})`,
+              },
+            ],
+          };
+        } else {
+          json = parsed as { data?: T; errors?: GraphQLError[] };
+        }
       } catch {
         invalidJson = true;
         json = { errors: [{ message: `Invalid JSON response: ${response.statusText || response.status}` }] };
@@ -168,21 +223,25 @@ export class CallGraphQL extends Ability {
         headers: responseHeaders,
         errorCategory,
         timeoutMs: effectiveTimeoutMs,
+        maxLatencyMs: this.defaultMaxLatencyMs,
       };
 
       this.lastResponse = result;
       return result;
-    } catch (err: any) {
+    } catch (err: unknown) {
       const latencyMs = Math.round(performance.now() - startTime);
+      const errObj = err instanceof Error ? err : undefined;
+      const errCause = errObj && 'cause' in errObj ? (errObj as Error & { cause?: unknown }).cause : undefined;
+      const causeName = errCause instanceof Error ? errCause.name : undefined;
       const isTimeout =
-        err?.name === 'TimeoutError' ||
-        (err?.name === 'AbortError' && signal?.aborted) ||
-        (err?.cause && (err.cause as Error)?.name === 'TimeoutError');
+        errObj?.name === 'TimeoutError' ||
+        (errObj?.name === 'AbortError' && signal?.aborted) ||
+        causeName === 'TimeoutError';
 
       const errorCategory: GraphQLErrorCategory = isTimeout ? 'TIMEOUT' : 'NETWORK';
       const message = isTimeout
         ? `GraphQL request timed out after ${effectiveTimeoutMs}ms`
-        : (err?.message || 'Network error executing GraphQL query');
+        : (errObj?.message || 'Network error executing GraphQL query');
 
       const result: GraphQLResponse<T> = {
         data: null,
@@ -192,6 +251,7 @@ export class CallGraphQL extends Ability {
         headers: {},
         errorCategory,
         timeoutMs: effectiveTimeoutMs,
+        maxLatencyMs: this.defaultMaxLatencyMs,
       };
 
       this.lastResponse = result;

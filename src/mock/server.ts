@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
-import { buildSchema, graphql } from 'graphql';
+import { buildSchema, graphql, GraphQLError } from 'graphql';
 
 const MOCK_SCHEMA_SDL = `
   type Query {
@@ -355,6 +355,13 @@ interface MockCheckout {
   token: string;
   quantity: number;
   email?: string;
+  baseSubtotal: number;
+  currency: string;
+  lineItem: {
+    productName: string;
+    variant: MockVariant;
+    quantity: number;
+  };
   shippingAddress?: ReturnType<typeof outputAddress>;
   billingAddress?: ReturnType<typeof outputAddress>;
   shippingMethods: MockShippingMethod[];
@@ -539,6 +546,44 @@ function checkoutError(field: string | null, message: string, code: string) {
   return { field, message, code };
 }
 
+const KNOWN_MOCK_CHANNELS = new Set(['default-channel']);
+const MAX_MOCK_REQUEST_BYTES = 1024 * 1024; // 1 MiB ceiling on loopback HTTP bodies
+
+function roundMoney(amount: number): number {
+  return Number(amount.toFixed(2));
+}
+
+function cloneVariant(source: MockVariant): MockVariant {
+  return {
+    ...source,
+    pricing: {
+      price: {
+        gross: { ...source.pricing.price.gross },
+        net: { ...source.pricing.price.net },
+      },
+    },
+    stocks: source.stocks.map((stock) => ({
+      ...stock,
+      warehouse: { ...stock.warehouse },
+    })),
+  };
+}
+
+function orderError(
+  field: string | null,
+  message: string,
+  code: string,
+  extra?: { warehouse?: string; orderLines?: string[] }
+) {
+  return {
+    field,
+    message,
+    code,
+    warehouse: extra?.warehouse ?? null,
+    orderLines: extra?.orderLines ?? null,
+  };
+}
+
 export function createRootValue(context: MockRequestContext) {
   return {
     shop: () => ({
@@ -547,7 +592,20 @@ export function createRootValue(context: MockRequestContext) {
       defaultCountry: { code: 'US', country: 'United States' },
     }),
 
-    products: ({ first = 10, after }: { first?: number; channel: string; after?: string }) => {
+    products: ({ first = 10, channel, after }: { first?: number; channel: string; after?: string }) => {
+      if (!KNOWN_MOCK_CHANNELS.has(channel)) {
+        return {
+          totalCount: 0,
+          pageInfo: {
+            hasNextPage: false,
+            hasPreviousPage: false,
+            startCursor: null,
+            endCursor: null,
+          },
+          edges: [],
+        };
+      }
+
       let startIndex = 0;
       if (after) {
         const found = MOCK_PRODUCTS.findIndex((product) => product.id === after);
@@ -572,7 +630,15 @@ export function createRootValue(context: MockRequestContext) {
 
     me: () => context.authUser || null,
 
-    order: ({ id }: { id: string }) => context.state.orders.get(id) || null,
+    order: ({ id }: { id: string }) => {
+      if (!context.authUser?.isStaff) {
+        throw new GraphQLError(
+          'To access this path, you need one of the following permissions: MANAGE_ORDERS',
+          { extensions: { code: 'PERMISSION_DENIED' } }
+        );
+      }
+      return context.state.orders.get(id) || null;
+    },
 
     tokenCreate: ({ email, password }: { email: string; password: string }) => {
       if (email === 'customer@example.com' && password === 'validPass123') {
@@ -607,6 +673,9 @@ export function createRootValue(context: MockRequestContext) {
     },
 
     tokenRefresh: ({ refreshToken }: { refreshToken: string }) => {
+      if (refreshToken?.startsWith('mock-refresh-token-admin')) {
+        return { token: 'mock-jwt-token-admin-refreshed-ey991122', errors: [] };
+      }
       if (refreshToken?.startsWith('mock-refresh-token')) {
         return { token: 'mock-jwt-token-refreshed-ey112233', errors: [] };
       }
@@ -622,22 +691,39 @@ export function createRootValue(context: MockRequestContext) {
       input: { channel?: string; email?: string; lines: Array<{ variantId: string; quantity: number }> };
     }) => {
       const line = input.lines[0];
-      const selected = MOCK_PRODUCTS.flatMap((product) => product.productVariants.edges)
-        .find((edge) => edge.node.id === line?.variantId)?.node;
-      if (!line || !selected || line.quantity < 1) {
+      let matchedProductName: string | undefined;
+      let selected: MockVariant | undefined;
+      for (const product of MOCK_PRODUCTS) {
+        const edge = product.productVariants.edges.find((candidate) => candidate.node.id === line?.variantId);
+        if (edge) {
+          matchedProductName = product.name;
+          selected = edge.node;
+          break;
+        }
+      }
+      if (!line || !selected || !matchedProductName || line.quantity < 1) {
         return {
           checkout: null,
           errors: [checkoutError('lines', 'A purchasable checkout line is required', 'INVALID')],
         };
       }
 
+      const baseSubtotal = roundMoney(selected.pricing.price.gross.amount * line.quantity);
+      const currency = selected.pricing.price.gross.currency;
       const checkout: MockCheckout = {
         id: `Q2hlY2tvdXQ6${randomUUID()}`,
         token: randomUUID(),
         quantity: line.quantity,
         email: input.email,
+        baseSubtotal,
+        currency,
+        lineItem: {
+          productName: matchedProductName,
+          variant: cloneVariant(selected),
+          quantity: line.quantity,
+        },
         shippingMethods: [],
-        totalPrice: taxedMoney(selected.pricing.price.gross.amount * line.quantity),
+        totalPrice: taxedMoney(baseSubtotal, currency),
       };
       context.state.checkouts.set(checkout.id, checkout);
       return { checkout, errors: [] };
@@ -687,7 +773,7 @@ export function createRootValue(context: MockRequestContext) {
         };
       }
       checkout.selectedDeliveryMethodId = method.id;
-      checkout.totalPrice = taxedMoney(checkout.totalPrice.gross.amount + method.price.amount);
+      checkout.totalPrice = taxedMoney(roundMoney(checkout.baseSubtotal + method.price.amount), checkout.currency);
       return { checkout, errors: [] };
     },
 
@@ -762,6 +848,7 @@ export function createRootValue(context: MockRequestContext) {
       }
 
       const orderNumber = String(context.state.nextOrderNumber++);
+      const clonedVariant = cloneVariant(checkout.lineItem.variant);
       const order: MockOrder = {
         id: `T3JkZXI6${randomUUID()}`,
         number: orderNumber,
@@ -773,24 +860,11 @@ export function createRootValue(context: MockRequestContext) {
         lines: [
           {
             id: `T3JkZXJMaW5lOj${randomUUID()}`,
-            productName: 'Apple Juice',
-            variantName: '500 ml',
-            quantity: checkout.quantity,
+            productName: checkout.lineItem.productName,
+            variantName: clonedVariant.name,
+            quantity: checkout.lineItem.quantity,
             quantityFulfilled: 0,
-            variant: {
-              id: 'UHJvZHVjdFZhcmlhbnQ6Mzg0',
-              name: '500 ml',
-              quantityAvailable: 100,
-              pricing: { price: taxedMoney(1.99) },
-              stocks: [
-                {
-                  id: 'U3RvY2s6NDU5',
-                  quantity: 205,
-                  quantityAllocated: 0,
-                  warehouse: DEFAULT_WAREHOUSE,
-                },
-              ],
-            },
+            variant: clonedVariant,
           },
         ],
         fulfillments: [],
@@ -811,33 +885,143 @@ export function createRootValue(context: MockRequestContext) {
       if (!context.authUser?.isStaff) {
         return {
           order: null,
-          errors: [checkoutError(null, 'Staff authentication is required', 'REQUIRED')],
+          errors: [orderError(null, 'Staff authentication is required', 'REQUIRED')],
         };
       }
       if (!orderId) {
         return {
           order: null,
-          errors: [checkoutError('order', 'Order ID is required', 'REQUIRED')],
+          errors: [orderError('order', 'Order ID is required', 'REQUIRED')],
         };
       }
       const order = context.state.orders.get(orderId);
       if (!order) {
         return {
           order: null,
-          errors: [checkoutError('order', 'Order was not found', 'NOT_FOUND')],
+          errors: [orderError('order', 'Order was not found', 'NOT_FOUND')],
+        };
+      }
+      if (!input.lines || input.lines.length === 0) {
+        return {
+          order: null,
+          errors: [orderError('lines', 'At least one order line is required for fulfilment', 'REQUIRED')],
         };
       }
 
-      const fulfillmentLines = input.lines.map((reqLine) => {
+      const plannedAllocations: Array<{
+        line: MockOrderLine;
+        totalQty: number;
+        stockDeductions: Array<{ stock: MockStock; quantity: number }>;
+      }> = [];
+
+      for (const reqLine of input.lines) {
         const matchingLine = order.lines.find((l) => l.id === reqLine.orderLineId);
-        const fulfilledQty = reqLine.stocks.reduce((acc, s) => acc + s.quantity, 0);
-        if (matchingLine) {
-          matchingLine.quantityFulfilled = Math.min(matchingLine.quantity, matchingLine.quantityFulfilled + fulfilledQty);
+        if (!matchingLine) {
+          return {
+            order: null,
+            errors: [
+              orderError(
+                'orderLines',
+                `Order line ${reqLine.orderLineId ?? '(missing)'} was not found`,
+                'NOT_FOUND',
+                reqLine.orderLineId ? { orderLines: [reqLine.orderLineId] } : undefined
+              ),
+            ],
+          };
         }
+
+        let totalRequestedForLine = 0;
+        const stockDeductions: Array<{ stock: MockStock; quantity: number }> = [];
+
+        for (const stockReq of reqLine.stocks) {
+          const matchingStock = matchingLine.variant.stocks.find(
+            (s) => s.warehouse.id === stockReq.warehouse
+          );
+          if (!matchingStock) {
+            return {
+              order: null,
+              errors: [
+                orderError(
+                  'warehouse',
+                  `Warehouse ${stockReq.warehouse} is not stocked for order line ${matchingLine.id}`,
+                  'INVALID',
+                  { warehouse: stockReq.warehouse, orderLines: [matchingLine.id] }
+                ),
+              ],
+            };
+          }
+          if (!Number.isInteger(stockReq.quantity) || stockReq.quantity <= 0) {
+            return {
+              order: null,
+              errors: [
+                orderError(
+                  'quantity',
+                  'Fulfilment quantity must be a positive integer',
+                  'INVALID',
+                  { warehouse: stockReq.warehouse, orderLines: [matchingLine.id] }
+                ),
+              ],
+            };
+          }
+          const available = matchingStock.quantity - matchingStock.quantityAllocated;
+          if (stockReq.quantity > available) {
+            return {
+              order: null,
+              errors: [
+                orderError(
+                  'stocks',
+                  `Insufficient stock in warehouse ${stockReq.warehouse} (requested ${stockReq.quantity}, available ${available})`,
+                  'INSUFFICIENT_STOCK',
+                  { warehouse: stockReq.warehouse, orderLines: [matchingLine.id] }
+                ),
+              ],
+            };
+          }
+          totalRequestedForLine += stockReq.quantity;
+          stockDeductions.push({ stock: matchingStock, quantity: stockReq.quantity });
+        }
+
+        const remainingUnfulfilled = matchingLine.quantity - matchingLine.quantityFulfilled;
+        if (totalRequestedForLine <= 0) {
+          return {
+            order: null,
+            errors: [
+              orderError('stocks', 'At least one stock allocation is required', 'INVALID', {
+                orderLines: [matchingLine.id],
+              }),
+            ],
+          };
+        }
+        if (totalRequestedForLine > remainingUnfulfilled) {
+          return {
+            order: null,
+            errors: [
+              orderError(
+                'orderLines',
+                `Requested fulfilment quantity (${totalRequestedForLine}) exceeds remaining unfulfilled quantity (${remainingUnfulfilled})`,
+                'INSUFFICIENT_STOCK',
+                { orderLines: [matchingLine.id] }
+              ),
+            ],
+          };
+        }
+
+        plannedAllocations.push({
+          line: matchingLine,
+          totalQty: totalRequestedForLine,
+          stockDeductions,
+        });
+      }
+
+      const fulfillmentLines: MockFulfillmentLine[] = plannedAllocations.map((plan) => {
+        for (const deduction of plan.stockDeductions) {
+          deduction.stock.quantity -= deduction.quantity;
+        }
+        plan.line.quantityFulfilled += plan.totalQty;
         return {
           id: `RnVsZmlsbG1lbnRMaW5lOj${randomUUID()}`,
-          quantity: fulfilledQty,
-          orderLine: matchingLine,
+          quantity: plan.totalQty,
+          orderLine: plan.line,
         };
       });
 
@@ -849,9 +1033,7 @@ export function createRootValue(context: MockRequestContext) {
 
       order.fulfillments.push(fulfillment);
       const allFulfilled = order.lines.every((l) => l.quantityFulfilled >= l.quantity);
-      if (allFulfilled) {
-        order.status = 'FULFILLED';
-      }
+      order.status = allFulfilled ? 'FULFILLED' : 'PARTIALLY_FULFILLED';
 
       return { order, errors: [] };
     },
@@ -881,26 +1063,46 @@ export function startMockServer(port: number = 0): Promise<{ url: string; close:
           : { id: 'usr-101', email: 'customer@example.com', isStaff: false };
       }
 
-      let body = '';
-      req.on('data', (chunk) => {
-        body += chunk;
+      const chunks: Buffer[] = [];
+      let totalBytes = 0;
+      let tooLarge = false;
+
+      req.on('data', (chunk: Buffer | string) => {
+        if (tooLarge) {
+          return;
+        }
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        totalBytes += buf.byteLength;
+        if (totalBytes > MAX_MOCK_REQUEST_BYTES) {
+          tooLarge = true;
+          res.writeHead(413, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ errors: [{ message: 'Request payload exceeds 1 MiB limit' }] }));
+          req.resume();
+          return;
+        }
+        chunks.push(buf);
       });
 
       req.on('end', async () => {
+        if (tooLarge) {
+          return;
+        }
         try {
-          const parsed = JSON.parse(body);
+          const body = Buffer.concat(chunks).toString('utf8');
+          const parsed = JSON.parse(body) as { query?: string; variables?: Record<string, unknown> };
           const result = await graphql({
             schema,
-            source: parsed.query,
+            source: parsed.query ?? '',
             variableValues: parsed.variables,
             rootValue: createRootValue({ state, authUser }),
           });
 
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify(result));
-        } catch (error: any) {
+        } catch (error: unknown) {
+          const message = error instanceof Error ? error.message : 'Bad Request';
           res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ errors: [{ message: error.message || 'Bad Request' }] }));
+          res.end(JSON.stringify({ errors: [{ message }] }));
         }
       });
     });

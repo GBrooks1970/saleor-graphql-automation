@@ -153,6 +153,16 @@ export function formatDomainErrors(errors: DomainError[]): string {
     .join('; ');
 }
 
+export function assertResponseLatency(
+  operation: string,
+  latencyMs: number,
+  maxLatencyMs: number
+): void {
+  if (latencyMs > maxLatencyMs) {
+    throw new GraphQLLatencyError(operation, latencyMs, maxLatencyMs);
+  }
+}
+
 export function requireTransportSuccess<T>(
   operation: string,
   response: GraphQLResponse<T>
@@ -188,6 +198,10 @@ export function requireTransportSuccess<T>(
       response.status,
       response.latencyMs
     );
+  }
+
+  if (response.maxLatencyMs !== undefined) {
+    assertResponseLatency(operation, response.latencyMs, response.maxLatencyMs);
   }
 
   return response;

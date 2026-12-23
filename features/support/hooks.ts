@@ -6,6 +6,7 @@ import { prepareScenarioActors } from '../../src/screenplay/actors/prepareScenar
 import { startMockServer } from '../../src/mock/server.js';
 import { SaleorWorld } from './SaleorWorld.js';
 import { hasShopName } from '../../src/support/graphql-shapes.js';
+import { parsePositiveIntEnv } from '../../src/support/env.js';
 
 setDefaultTimeout(30000);
 setWorldConstructor(SaleorWorld);
@@ -14,7 +15,7 @@ let mockServerHandle: { url: string; close: () => Promise<void> } | undefined;
 
 BeforeAll({ timeout: 30000 }, async function () {
   const suite = process.env.SERENITY_REPORT_SUITE ?? 'default';
-  if (!['default', 'smoke', 'api', 'checkout'].includes(suite)) {
+  if (!['default', 'smoke', 'api', 'checkout', 'fulfilment', 'mutating'].includes(suite)) {
     throw new Error(`Unknown Serenity report suite: ${suite}`);
   }
   configure({
@@ -40,26 +41,35 @@ BeforeAll({ timeout: 30000 }, async function () {
     return;
   }
 
+  const probeTimeoutMs = parsePositiveIntEnv('SALEOR_GRAPHQL_TIMEOUT_MS', 15000);
   let liveOk = false;
+  let diagnostic = 'unexpected readiness response';
   try {
     const res = await fetch(explicitTargetUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: '{ shop { name } }' }),
+      signal: AbortSignal.timeout(probeTimeoutMs),
     });
     if (res.ok) {
       const json: unknown = await res.json();
       if (hasShopName(json)) {
         liveOk = true;
         console.log(`[Cucumber Hooks] Connected to live Saleor SUT at ${explicitTargetUrl}`);
+      } else {
+        diagnostic = 'GraphQL readiness response lacked a non-empty data.shop.name string';
       }
+    } else {
+      diagnostic = `HTTP ${res.status} ${res.statusText}`;
     }
-  } catch {
+  } catch (err: unknown) {
     liveOk = false;
+    diagnostic = err instanceof Error ? err.message : String(err);
+    console.error(`[Cucumber Hooks] Readiness probe failed for ${explicitTargetUrl}: ${diagnostic}`);
   }
 
   if (!liveOk) {
-    throw new Error(`Explicit Saleor SUT is unavailable or unhealthy: ${explicitTargetUrl}`);
+    throw new Error(`Explicit Saleor SUT is unavailable or unhealthy: ${explicitTargetUrl} (${diagnostic})`);
   }
 });
 

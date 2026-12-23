@@ -251,7 +251,10 @@ describe('GraphQL Typed Error Model & Task Promotion (Unit Tests)', () => {
 
       // Auth token must have been cleared and remain cleared after failed login
       assert.strictEqual(ability.getAuthToken(), undefined);
-      assert.strictEqual(ability.getLastResponse()?.data?.tokenCreate?.errors[0].code, 'INVALID_CREDENTIALS');
+      assert.strictEqual(
+        ability.getLastResponse<{ tokenCreate: { errors: Array<{ code: string }> } }>()?.data?.tokenCreate?.errors[0].code,
+        'INVALID_CREDENTIALS'
+      );
     });
 
     it('sets new auth token when Authenticate succeeds', async () => {

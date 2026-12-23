@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFeatureTags } from './check-smoke-safety.js';
+import { collectFeatureFiles } from '../src/support/feature-files.js';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 
@@ -26,17 +27,14 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 export function expectedScenarios(featuresDirectory: string, suite: 'smoke' | 'api'): string[] {
-  function visit(directory: string): string[] {
-    return fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
-      const file = path.join(directory, entry.name);
-      if (entry.isDirectory()) return visit(file);
-      if (!entry.name.endsWith('.feature')) return [];
+  return collectFeatureFiles(featuresDirectory)
+    .flatMap((relativeFile) => {
+      const file = path.join(featuresDirectory, relativeFile);
       return parseFeatureTags(fs.readFileSync(file, 'utf8'), file)
         .filter(scenario => suite === 'api' || (scenario.tags.includes('@smoke') && !scenario.tags.includes('@mutating')))
-        .map(scenario => `${path.relative(featuresDirectory, file).replaceAll('\\', '/')}::${scenario.scenarioName}`);
-    });
-  }
-  return visit(featuresDirectory).sort();
+        .map(scenario => `${relativeFile}::${scenario.scenarioName}`);
+    })
+    .sort();
 }
 
 /** Parse JSON only; never execute the generated JavaScript. */

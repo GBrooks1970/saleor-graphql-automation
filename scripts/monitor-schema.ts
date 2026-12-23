@@ -61,8 +61,9 @@ export function formatMonitorSummary(report: MonitorReport): string {
   if (report.changes) {
     for (const [title, changes] of [
       ['Domain breaking changes', report.changes.domainBreaking],
+      ['Dangerous changes', report.changes.dangerous],
       ['Specification directive differences (ADR-010)', report.changes.directiveSpecDifferences],
-      ['Other changes (includes dangerous changes)', report.changes.nonBreaking],
+      ['Non-breaking changes', report.changes.nonBreaking],
     ] as const) {
       lines.push(`## ${title}: ${changes.length}`, '');
       lines.push(...changes.map(change => `- ${markdownText(change)}`), '');

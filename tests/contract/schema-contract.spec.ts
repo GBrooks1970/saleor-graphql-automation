@@ -184,6 +184,67 @@ describe('Schema Contract & Breaking Change Diff Gate (FR-4 & TRIAGE-02)', () =>
         assert.strictEqual(await runContractCheck([], { baselinePath: file }), 1);
       });
     });
+
+    it('returns 1 when the baseline file is syntactically valid SDL but semantically invalid (missing Query root type)', async () => {
+      await withBaseline('type Orphan { name: String }', async (file) => {
+        assert.strictEqual(await runContractCheck([], { baselinePath: file }), 1);
+      });
+    });
+
+    it('returns 1 with FAIL-CLOSED diagnostic when --endpoint is passed with no URL value (R-03 / NC-4)', async () => {
+      const errs: string[] = [];
+      const original = console.error;
+      console.error = (...parts: unknown[]) => { errs.push(parts.join(' ')); };
+      let exitCode: number;
+      try {
+        exitCode = await runContractCheck(['--endpoint']);
+      } finally {
+        console.error = original;
+      }
+      assert.strictEqual(exitCode, 1, 'Bare --endpoint must fail closed');
+      assert.match(errs.join('\n'), /FAIL-CLOSED: --endpoint requires a target GraphQL URL/);
+    });
+
+    it('returns 1 with FAIL-CLOSED diagnostic when --endpoint is immediately followed by another flag (R-03 / NC-4)', async () => {
+      const errs: string[] = [];
+      const original = console.error;
+      console.error = (...parts: unknown[]) => { errs.push(parts.join(' ')); };
+      let exitCode: number;
+      try {
+        exitCode = await runContractCheck(['--endpoint', '--live']);
+      } finally {
+        console.error = original;
+      }
+      assert.strictEqual(exitCode, 1, '--endpoint followed by a flag must fail closed');
+      assert.match(errs.join('\n'), /FAIL-CLOSED: --endpoint requires a target GraphQL URL/);
+    });
+
+    it('separates CriticalityLevel.Dangerous changes from nonBreaking and domainBreaking (R-03 / NC-5)', async () => {
+      const original = buildSchema(`
+        enum OrderStatus {
+          UNFULFILLED
+          FULFILLED
+        }
+        type Query {
+          orderStatus: OrderStatus
+        }
+      `);
+      const withAddedEnumValue = buildSchema(`
+        enum OrderStatus {
+          UNFULFILLED
+          FULFILLED
+          CANCELLED
+        }
+        type Query {
+          orderStatus: OrderStatus
+        }
+      `);
+
+      const result = await validateContract(original, withAddedEnumValue);
+      assert.ok(result.dangerous.length >= 1, 'Dangerous enum addition must be placed in result.dangerous');
+      assert.strictEqual(result.nonBreaking.length, 0, 'Dangerous changes must not be conflated into nonBreaking');
+      assert.strictEqual(result.domainBreaking.length, 0, 'Dangerous changes must not be classified as domainBreaking');
+    });
   });
 
   describe('Bidirectional Proof Tests (Simulated Breaking Changes)', () => {

@@ -1,0 +1,70 @@
+name: Dependency audit
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/dependency-audit.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'docs/dependency-audit-policy.md'
+      - 'scripts/check-dependency-audit.ts'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Lockfile dependency audit (prod 0, full high/critical 0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Capture production and full lockfile audit reports
+        shell: bash
+        run: |
+          mkdir -p target/audit
+          npm audit --package-lock-only --omit=dev --ignore-scripts --json > target/audit/audit-prod.json || true
+          npm audit --package-lock-only --ignore-scripts --json > target/audit/audit-full.json || true
+
+      - name: Validate audit reports fail-closed
+        run: ./node_modules/.bin/tsx scripts/check-dependency-audit.ts --prod-report target/audit/audit-prod.json --full-report target/audit/audit-full.json --summary target/audit/summary.md
+
+      - name: Publish audit summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f target/audit/summary.md ]; then
+            cat target/audit/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Dependency audit did not produce a summary report. Inspect the failed setup or audit step; dependency posture is unknown.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Retain dependency audit evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dependency-audit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/audit/
+          if-no-files-found: error
+          retention-days: 7

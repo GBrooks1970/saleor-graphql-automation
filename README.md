@@ -57,11 +57,11 @@ action and any decision the owner still needs to make.
 
 ## Key Features
 
-1. **Screenplay Pattern with Serenity/JS:** Modular, user-centric actors (`Guest`, `Customer`, `Admin`) equipped with a typed `CallGraphQL` Ability that manages headers, JWT Bearer tokens, query variables, and typed error responses.
-2. **Contract Testing & Schema Diffing:** Baseline schema snapshot (`schema/saleor-3.23.graphql`) with bidirectional breaking-change diff testing via `@graphql-inspector/core`, plus truthful, fail-closed live introspection diffing (`npm run check:schema:live`) classified under ADR-010.
-3. **Stateful BDD Journeys:** Business-readable Cucumber Gherkin scenarios testing catalogue querying, JWT authentication, and the six-operation checkout lifecycle through modern `transactionCreate` and `checkoutComplete`.
-4. **Read-Only Smoke Profile (NFR-6):** Demo-safe `@smoke and not @mutating` profile guaranteed to execute zero side-effect mutations, verified by automated safety tests.
-5. **Deterministic Docker SUT:** Self-contained Docker Compose stack with pinned immutable digests (`saleor:3.23@sha256:ff3f5f5ebb...`, `postgres:15-alpine@sha256:fe0737ba56...`, `valkey:8.1-alpine@sha256:77643d1525...`), bound exclusively to host loopback (`127.0.0.1`), respecting host storage policies on `E:\_DockerData`.
+1. **Screenplay Pattern with Serenity/JS 3.50 & Cucumber 13:** Modular, user-centric actors (`Guest`, `Customer`, `Admin`, `Staff`) equipped with a typed `CallGraphQL` Ability (headers, JWT Bearer auth, strict positive-integer timeouts, active NFR-1 latency enforcement, and typed error hierarchy) and `Ensure.that` living-documentation assertions.
+2. **Contract Testing & Schema Diffing:** Baseline schema snapshot (`schema/saleor-3.23.graphql`) with 14-operation offline validation (`ALL_GRAPHQL_OPERATIONS`), bidirectional breaking and `Dangerous` criticality diff testing via `@graphql-inspector/core`, and truthful, fail-closed live introspection diffing (`npm run check:schema:live`) classified under ADR-010.
+3. **Stateful BDD Journeys:** Business-readable Cucumber Gherkin scenarios testing catalogue querying (`FR-1`), JWT authentication and rotation (`FR-3`), stateful single-line checkout through `transactionCreate` and `checkoutComplete` (`FR-2`, `@checkout`), and staff order fulfilment via `orderFulfill` (`FR-5`, `@fulfilment`).
+4. **Read-Only Smoke Profile (NFR-6):** Demo-safe `@smoke and not @mutating` profile guaranteed to execute zero side-effect mutations, verified by recursive AST tag inheritance, deny-by-default unmapped step rejection, and a runtime GraphQL AST mutation guard in `CallGraphQL`.
+5. **Deterministic Docker SUT & Supply-Chain Hygiene:** Self-contained Docker Compose stack with pinned immutable digests (`saleor:3.23@sha256:ff3f5f5ebb...`, `postgres:15-alpine@sha256:fe0737ba56...`, `valkey:8.1-alpine@sha256:77643d1525...`), container healthchecks (`db`, `cache`, `api`), loopback-only host bindings (`127.0.0.1`), host-aware Docker storage (`D:\_DockerData` on `DESKTOP-5DD0NB0`, `E:\_DockerData` on other hosts, never `C:`), SHA-pinned CI Actions, and a weekly fail-closed dependency audit workflow (`.github/workflows/dependency-audit.yml`).
 
 ---
 
@@ -69,7 +69,10 @@ action and any decision the owner still needs to make.
 
 ```
 saleor-graphql-automation/
-├── .github/workflows/ci.yml    # Continuous integration workflow
+├── .github/workflows/
+│   ├── ci.yml                   # SHA-pinned verification & Pages deployment
+│   ├── schema-monitor.yml       # Daily/manual upstream schema drift monitor
+│   └── dependency-audit.yml     # Weekly/PR fail-closed dependency audit
 ├── cucumber.json                # Cucumber profiles (default, api, smoke)
 ├── design-document.md           # Architecture, requirements, and design
 ├── docker/                      # Pinned Docker Compose stack & environment files
@@ -77,26 +80,37 @@ saleor-graphql-automation/
 │   ├── common.env
 │   ├── backend.env
 │   └── replica_user.sql
-├── docs/                        # Backlog, decision register, and project contract
+├── docs/                        # Backlog, ADRs, policies, and project contract
 │   ├── backlog.md
 │   ├── decision-register.md
-│   └── project-contract.md
+│   ├── dependency-audit-policy.md
+│   ├── live-sut-validation.md
+│   ├── project-contract.md
+│   ├── reporting.md
+│   └── schema-monitoring.md
 ├── features/                    # Canonical Gherkin feature files
-│   ├── catalogue_read.feature   # FR-1 catalogue read journey
+│   ├── catalogue_read.feature   # FR-1 catalogue read journey (@smoke)
 │   ├── authentication.feature   # FR-3 JWT auth lifecycle journey
-│   ├── checkout_stateful.feature # FR-2 stateful checkout journey
-│   └── step_definitions/        # Serenity/JS step definitions
+│   ├── checkout_stateful.feature # FR-2 stateful checkout journey (@checkout)
+│   ├── order_fulfilment.feature # FR-5 staff order fulfilment journey (@fulfilment)
+│   ├── support/                 # Cucumber hooks & typed SaleorWorld
+│   └── step_definitions/        # Serenity/JS step definitions (Ensure.that)
 ├── schema/                      # Baseline GraphQL introspection schema
 │   └── saleor-3.23.graphql
-├── scripts/                     # SUT readiness, smoke safety, schema check
-├── src/screenplay/              # Screenplay actors, abilities, tasks, questions
-│   ├── abilities/CallGraphQL.ts
-│   ├── actors/index.ts
-│   ├── questions/
-│   └── tasks/
-└── tests/                       # Unit and contract tests
+├── scripts/                     # Readiness, smoke safety, schema, audit, reports
+├── src/
+│   ├── mock/server.ts           # Deterministic embedded stateful Saleor mock
+│   ├── support/                 # Strict env parsing, recursive features, shape guards
+│   └── screenplay/              # Screenplay actors, abilities, operations, tasks, questions
+│       ├── abilities/CallGraphQL.ts
+│       ├── actors/prepareScenarioActors.ts
+│       ├── operations/index.ts  # All 14 centralised GraphQL operations
+│       ├── questions/
+│       └── tasks/
+└── tests/                       # Unit, contract, and type-boundary tests
     ├── unit/
-    └── contract/
+    ├── contract/
+    └── types/
 ```
 
 ---
@@ -104,8 +118,8 @@ saleor-graphql-automation/
 ## Quick Start
 
 ### Prerequisites
-- Node.js 24.15+ (CI uses Node 24) and npm; Node 22.22.2+ is also supported by the installed Serenity/JS packages
-- Docker Desktop (WSL2 engine configured on `E:\_DockerData`)
+- Node.js 24.15+ (CI uses Node 24) and npm; Node 22.22.2+ is also supported by the installed Cucumber 13 and Serenity/JS 3.50 packages
+- Docker Desktop (WSL2 engine configured on the host's approved Docker data drive per workspace `AGENTS.md`: `D:\_DockerData` on `DESKTOP-5DD0NB0`, or `E:\_DockerData` on other hosts; never `C:`)
 
 ### 1. Install Dependencies
 ```bash
@@ -130,17 +144,23 @@ The gate always starts the embedded SUT unless `SALEOR_GRAPHQL_URL` is explicitl
 | `npm run test:contract` | Executes bidirectional schema diff contract tests |
 | `npm run check:schema` | Baseline parse check, not a drift check (ADR-011): fails on a missing, empty or malformed baseline. Drift is detected by `check:schema:live` and `monitor:schema` |
 | `npm run monitor:schema` | Downloads the official 3.23 schema by default; optional live introspection; retained drift reports |
-| `npm run check:schema:live` | Diffs live Saleor introspection schema against baseline, failing closed on unreachable endpoints or domain breaks (ADR-010) |
-| `npm run check:smoke-safety`| Asserts that no `@mutating` scenario is tagged with `@smoke`; fails on a missing or empty features folder, an unparsed `.feature` file, or zero `@smoke` scenarios |
-| `npm run test:smoke` | Runs read-only smoke scenarios against local or demo instances |
-| `npm run test:api` | Runs full BDD GraphQL journey suite |
-| `npm run test:checkout` | Runs only the `@mutating` stateful checkout journey |
-| `npm run verify` | Clean reports, typecheck, unit, contract, smoke, API tests, and report integrity |
+| `npm run check:schema:live` | Diffs live Saleor introspection schema against baseline, failing closed on unreachable endpoints, bare `--endpoint`, or domain breaks (ADR-010); surfaces `Dangerous` changes separately |
+| `npm run check:smoke-safety`| Asserts recursively across `features/**/*.feature` that no `@mutating` or unmapped step appears in `@smoke`; fails on missing/empty folders, unparsed files, or zero `@smoke` scenarios |
+| `npm run test:smoke` | Runs read-only smoke scenarios with runtime `CallGraphQL` GraphQL AST mutation blocking |
+| `npm run test:api` | Runs full BDD GraphQL journey suite (9 scenarios across catalogue, auth, checkout and fulfilment) |
+| `npm run test:dry-run` | Compiles and validates all 9 Gherkin scenarios without executing hooks/steps (wraps `node --import tsx` for Windows and Linux CLI compatibility) |
+| `npm run test:checkout` | Runs strictly the `@checkout` stateful checkout journey (`features/checkout_stateful.feature`) |
+| `npm run test:fulfilment` | Runs strictly the `@fulfilment` staff order fulfilment journey (`features/order_fulfilment.feature`) |
+| `npm run test:mutating` | Runs all `@mutating` journeys (`checkout_stateful.feature` and `order_fulfilment.feature`) |
+| `npm run audit:ci` | Fail-closed offline lockfile audit (`0` production vulnerabilities; `0` high/critical full-graph vulnerabilities) |
+| `npm run verify` | Clean reports, typecheck, unit, smoke-safety, contract (14 operations), smoke, API tests, and report integrity |
 | `npm run check:reports` | Validate complete passing smoke/API reports, stage the Kanban board and build the documentation landing page |
-| `npm run kanban:sync` | Regenerate the implementation Kanban board from `docs/backlog.md` (pinned `portfolio-kanban-generator@1.2.1`) |
-| `npm run lint:kanban` | Fail when the committed Kanban board is out of step with `docs/backlog.md` (runs in CI) |
+| `npm run kanban:sync` | Regenerate the implementation Kanban board from `docs/backlog.md` offline via lockfile-pinned `portfolio-kanban-generator@1.2.1` |
+| `npm run lint:kanban` | Fail offline when the committed Kanban board is out of step with `docs/backlog.md` (runs in CI without `npx --yes`) |
 | `npm run sut:up` / `npm run sut:down` | Starts or stops the pinned Docker SUT without deleting its seeded volumes |
 | `npm run sut:migrate` / `npm run sut:seed` | Applies Saleor migrations and creates the deterministic sample dataset |
+
+> **CLI note (Windows & Linux):** Running Cucumber directly against TypeScript step definitions requires Node's `tsx` loader (`node --import tsx node_modules/@cucumber/cucumber/bin/cucumber.js --dry-run --format summary`). Prefer `npm run test:dry-run` and the other `npm run test:*` scripts, which wrap `scripts/run-cucumber.mjs` cleanly.
 
 ---
 
@@ -154,6 +174,8 @@ See [design-document.md](design-document.md) and [docs/decision-register.md](doc
 
 The same site publishes the implementation Kanban board at [`/kanban/`](https://gbrooks1970.github.io/saleor-graphql-automation/kanban/). The board, [`saleor-graphql-automation_implementation-kanban_v1.html`](saleor-graphql-automation_implementation-kanban_v1.html), is generated from [`docs/backlog.md`](docs/backlog.md) by the shared `portfolio-kanban-generator@1.2.1` (`risk-block` dialect). After editing the backlog, run `npm run kanban:sync` and commit the board; CI runs `npm run lint:kanban` before `verify` and fails when the two disagree. `check:reports` copies the board into the site and refuses a missing or trivial board.
 
-## Upstream Schema Monitor
+## Upstream Schema Monitor & Dependency Audit
 
-The separate daily/manual workflow downloads the official Saleor 3.23 schema by default, compares it with the reviewed baseline and retains JSON/Markdown drift reports. Live introspection is optional. See [schema monitoring](docs/schema-monitoring.md) for the 07:17 UTC schedule, source settings, notification behaviour and reviewed baseline promotion. The first scheduled run `39107672846` passed on main `4660ce0`, with matching retained reports; notification settings are verified for GitHub/email on failed workflows only, while actual failure-alert delivery remains untested.
+The separate daily/manual schema monitor workflow downloads the official Saleor 3.23 schema by default, compares it with the reviewed baseline (separating `Domain breaking`, `Dangerous`, `Specification directive`, and `Non-breaking` changes) and retains JSON/Markdown drift reports. Live introspection is optional. See [schema monitoring](docs/schema-monitoring.md) for the 07:17 UTC schedule, source settings, notification behaviour and reviewed baseline promotion. The first scheduled run `39107672846` passed on main `4660ce0`, with matching retained reports; notification settings are verified for GitHub/email on failed workflows only, while actual failure-alert delivery remains untested.
+
+Automated weekly lockfile scanning runs every Monday at 06:00 UTC (plus `workflow_dispatch` and path-filtered PR checks) in [`.github/workflows/dependency-audit.yml`](.github/workflows/dependency-audit.yml), validated fail-closed by `scripts/check-dependency-audit.ts` under [docs/dependency-audit-policy.md](docs/dependency-audit-policy.md).

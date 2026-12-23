@@ -6,8 +6,20 @@ services:
       - "127.0.0.1:8000:8000"
     restart: unless-stopped
     depends_on:
-      - db
-      - cache
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python3 -c \"import json, urllib.request; req = urllib.request.Request('http://127.0.0.1:8000/graphql/', data=json.dumps({'query': '{ shop { name } }'}).encode(), headers={'Content-Type': 'application/json'}); resp = urllib.request.urlopen(req, timeout=5); assert resp.status == 200\"",
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
     env_file:
       - common.env
       - backend.env
@@ -19,8 +31,10 @@ services:
     command: celery -A saleor --app=saleor.celeryconf:app worker --loglevel=info -B
     restart: unless-stopped
     depends_on:
-      - db
-      - cache
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
     env_file:
       - common.env
       - backend.env
@@ -33,6 +47,12 @@ services:
       # Restricted to host loopback interface for local dev inspection/assertions (R-04)
       - "127.0.0.1:5432:5432"
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-saleor} -d $${POSTGRES_DB:-saleor}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     environment:
       # Non-production development/test fixtures only — never use in staging or production
       - POSTGRES_USER=saleor
@@ -48,6 +68,12 @@ services:
       # Restricted to host loopback interface for local cache inspection (R-04)
       - "127.0.0.1:6379:6379"
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
     volumes:
       - saleor-cache:/data
 

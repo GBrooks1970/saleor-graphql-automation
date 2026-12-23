@@ -335,5 +335,42 @@ describe('Smoke Safety Policy Guard (NFR-6 & TRIAGE-01)', () => {
     it('positive control: the real features folder passes', () => {
       assert.strictEqual(runSmokeSafetyCheck(), 0, 'The committed features must pass the smoke-safety check');
     });
+
+    it('fails when a mutating @smoke scenario is placed inside a nested feature subdirectory (R-01 / NC-1)', () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-safety-nested-'));
+      try {
+        const nestedDir = path.join(dir, 'nested', 'sub');
+        fs.mkdirSync(nestedDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(nestedDir, 'bad.feature'),
+          `Feature: Nested Bad Feature\n  @smoke @mutating\n  Scenario: Hidden mutating smoke\n    Given the guest actor is browsing the storefront\n    When they query the shop information\n`,
+          'utf8'
+        );
+        fs.writeFileSync(
+          path.join(dir, 'safe.feature'),
+          `Feature: Top Safe\n  @smoke\n  Scenario: Safe read\n    Given the guest actor is browsing the storefront\n    When they query the shop information\n`,
+          'utf8'
+        );
+        assert.strictEqual(
+          runSmokeSafetyCheck(dir),
+          1,
+          'Nested feature subdirectories must be scanned recursively and violations rejected'
+        );
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it('fails closed (deny-by-default) when an @smoke scenario contains an unmapped step (R-01 / NC-2)', () => {
+      const unmapped = `Feature: Unmapped Smoke Step\n  @smoke\n  Scenario: Unmapped destructive step\n    Given the guest actor is browsing the storefront\n    When the user deletes an unpublished draft\n`;
+      withTempFeatures({ 'unmapped.feature': unmapped }, (dir) => {
+        const result = validateSmokeSafety(dir);
+        assert.strictEqual(runSmokeSafetyCheck(dir), 1, 'Unmapped steps in @smoke must be rejected by default');
+        assert.ok(
+          result.violations.some((v) => v.includes('Unmapped Step Violation')),
+          `Expected Unmapped Step Violation, got: ${JSON.stringify(result.violations)}`
+        );
+      });
+    });
   });
 });

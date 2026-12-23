@@ -47,7 +47,7 @@ CI retains reports for 30 days as `schema-drift-<run ID>-<attempt>`, including f
 ## Reviewed baseline promotion
 
 1. Retain the run URL, JSON report, source revision and hashes. Confirm the intended Saleor branch/release or deployed environment; distinguish domain changes from source unavailability.
-2. Review every domain, additive/dangerous and specification difference against release notes and affected operations, Tasks and mock behaviour. Do not automatically replace the baseline.
+2. Review every domain-breaking, dangerous, additive and specification difference against release notes and affected operations, Tasks and mock behaviour. Do not automatically replace the baseline. (`scripts/monitor-schema.ts` renders `CriticalityLevel.Dangerous` changes in their own `## Dangerous changes` section separately from non-breaking additions.)
 3. Obtain candidate SDL from the approved upstream release, or capture introspection with `getIntrospectionQuery`, `buildClientSchema` and `printSchema`. Introspection does not preserve all applied directives; review domain directive definitions and applications against release SDL. Use a dedicated branch and record the exact source/capture method.
 4. Adapt operations and tests as needed. Run bidirectional contract tests and the full `npm run verify` gate; perform separate pinned Docker acceptance when behaviour changes require it.
 5. Obtain review and explicit merge approval. After merge, run the monitor and verify the exact main revision and expected baseline hash. Preserve previous run evidence.
@@ -83,4 +83,4 @@ After the owner signed in, read-only inspection of the account's GitHub notifica
 
 **Actual failure-alert delivery remains untested.** No deliberate workflow failure, test email, subscription change or notification-setting change was performed. The successful scheduled run and the enabled preferences do not demonstrate end-to-end delivery. Settings verification is complete; delivery remains an explicit evidence limitation.
 
-The separate owner-approved weekly `braces` fix watch is active in the app on Mondays at 09:00. It checks the advisory and compatible upstream releases, notifies on an actionable candidate or check failure, and pauses for approval when a candidate is found. It does not install dependencies or publish changes. The completed scheduled-run verification watch remains paused.
+**Historical reconciliation note (SGR-MAINT-01 / SGR-MAINT-06):** The former weekly `braces` fix watch referenced in October 2026 was retired after `GHSA-vfj7-8cjw-p6xm` was withdrawn on `2026-10-23` (reconciled in PR #24, `2449d7d`). Ongoing automated dependency vulnerability monitoring is now governed by [docs/dependency-audit-policy.md](dependency-audit-policy.md) and `.github/workflows/dependency-audit.yml` (weekly Mondays at 06:00 UTC). The completed scheduled-run verification watch remains paused.

@@ -41,30 +41,46 @@ export class FulfillOrder extends Task {
   }
 
   constructor() {
-    super('#actor allocates stock and fulfills all order lines');
+    super('#actor allocates stock and fulfils all order lines');
   }
 
   async performAs(actor: Actor): Promise<void> {
     const orderDetail = requiredCheckoutNote(actor, 'orderDetail');
 
     if (!orderDetail.lines || orderDetail.lines.length === 0) {
-      throw new Error('Cannot fulfill order: no order lines found in order details');
+      throw new Error('Cannot fulfil order: no order lines found in order details');
+    }
+
+    const unfulfilledLines = orderDetail.lines.filter(
+      (line) => line.quantity - line.quantityFulfilled > 0
+    );
+    if (unfulfilledLines.length === 0) {
+      throw new Error('Cannot fulfil order: all order lines are already fulfilled');
     }
 
     const input = {
-      lines: orderDetail.lines.map((line) => {
-        // Find warehouse with available quantity or fallback to first stock warehouse
-        const preferredStock = line.variant?.stocks?.find((s) => s.warehouse.name === 'Default Warehouse')
-          ?? line.variant?.stocks?.[0];
-        const warehouseId = preferredStock?.warehouse?.id
-          ?? 'V2FyZWhvdXNlOjQwOGFmNzU2LTBhMGYtNDc0OS05NjhjLWQyY2I1YWQyZTA1ZA==';
+      lines: unfulfilledLines.map((line) => {
+        const unfulfilledQty = line.quantity - line.quantityFulfilled;
+        const stocks = line.variant?.stocks ?? [];
+        const hasSufficientStock = (stock: (typeof stocks)[number]) =>
+          stock.quantity - stock.quantityAllocated >= unfulfilledQty;
 
-        const unfulfilledQty = Math.max(1, line.quantity - line.quantityFulfilled);
+        // Prefer 'Default Warehouse' when it holds sufficient unallocated stock; otherwise pick the first sufficient warehouse.
+        const selectedStock =
+          stocks.find((s) => s.warehouse.name === 'Default Warehouse' && hasSufficientStock(s)) ??
+          stocks.find(hasSufficientStock);
+
+        if (!selectedStock) {
+          throw new Error(
+            `Cannot fulfil order: no warehouse holds sufficient available stock for order line ${line.id} (required: ${unfulfilledQty})`
+          );
+        }
+
         return {
           orderLineId: line.id,
           stocks: [
             {
-              warehouse: warehouseId,
+              warehouse: selectedStock.warehouse.id,
               quantity: unfulfilledQty,
             },
           ],
@@ -86,13 +102,12 @@ export class FulfillOrder extends Task {
     }
 
     const updatedOrder = payload.order;
-    const fulfillmentRecord: FulfillmentRecord = updatedOrder.fulfillments[0] ?? {
-      id: '',
-      status: 'FULFILLED',
-      lines: [],
-    };
+    const latestFulfillment: FulfillmentRecord | undefined = updatedOrder.fulfillments.at(-1);
+    if (!latestFulfillment) {
+      throw new Error('FulfillOrder returned no fulfilment records');
+    }
 
-    checkoutNotepadFor(actor).set('fulfillment', fulfillmentRecord);
+    checkoutNotepadFor(actor).set('fulfillment', latestFulfillment);
     checkoutNotepadFor(actor).set('order', {
       ...requiredCheckoutNote(actor, 'order'),
       status: updatedOrder.status,

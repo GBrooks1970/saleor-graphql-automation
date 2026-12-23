@@ -5,9 +5,16 @@ import { fileURLToPath } from 'node:url';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 const [suite, ...args] = process.argv.slice(2);
-const profiles = { default: 'default', smoke: 'smoke', api: 'api', checkout: 'api' };
+const profiles = {
+  default: 'default',
+  smoke: 'smoke',
+  api: 'api',
+  checkout: 'api',
+  fulfilment: 'api',
+  mutating: 'api',
+};
 if (!Object.hasOwn(profiles, suite ?? '')) {
-  throw new Error('Expected report suite: default, smoke, api or checkout');
+  throw new Error('Expected report suite: default, smoke, api, checkout, fulfilment or mutating');
 }
 
 const reportRoot = path.resolve(projectRoot, 'target/site/serenity');
