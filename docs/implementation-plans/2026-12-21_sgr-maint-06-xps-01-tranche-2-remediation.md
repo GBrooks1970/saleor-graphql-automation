@@ -1,15 +1,18 @@
 ---
 version: 1
 created: 2026-12-21T16:43Z
-updated: 2026-12-21T23:41Z
+updated: 2026-12-23T10:48Z
 project: saleor-graphql-automation
 type: implementation-plan
 item: SGR-MAINT-06
-status: in-progress
+status: implemented
 approved: "2026-12-21"
 approved-by: Gary Brooks
 merge-authority: owner
-delivered: in-progress
+delivered: "2026-12-23"
+delivered-by: Antigravity (merged on owner authority)
+pull-request: GBrooks1970/saleor-graphql-automation#37
+merge-commit: 739ecdf
 language: en-GB
 ---
 
@@ -338,3 +341,4 @@ In progress on branch `maint/sgr-maint-06-xps-01-tranche-2-remediation` (cut fro
   - **Mandatory negative controls (NC-1 to NC-9):** all 9 verified (pre-fix failures and post-fix passes recorded in [implementation log](../implementation-logs/2026-12-21_sgr-maint-06-xps-01-tranche-2-remediation.md)).
   - **Records:** [implementation log](../implementation-logs/2026-12-21_sgr-maint-06-xps-01-tranche-2-remediation.md), [walkthrough](../walkthroughs/2026-12-21_sgr-maint-06-xps-01-tranche-2-remediation.md), `docs/backlog.md` v17, regenerated `saleor-graphql-automation_implementation-kanban_v1.html`.
   - **Honest limitations:** Node 22 runtime was not executed on this Node 24 workstation (Risk 5); separate live pinned-Docker acceptance for `SGR-P2-02` remains tracked as a separately authorised follow-up per ADR-009 / `Q6(a)`.
+  - **Merge & exact-head `main` verification (2026-12-23):** Hosted PR CI (`50927673927` `Verify`, `50927674063` `Lockfile dependency audit`) passed 2/2. Owner authorised merge of [PR #37](https://github.com/GBrooks1970/saleor-graphql-automation/pull/37) into `main` at `739ecdf` (`2026-12-23`). Exact-head post-merge `main` `CI` run [`51292234503`](https://github.com/GBrooks1970/saleor-graphql-automation/actions/runs/51292234503) passed (including `Publish living documentation`), and live GitHub Pages (`https://gbrooks1970.github.io/saleor-graphql-automation/`) returned HTTP `200` (`1,503` bytes — `Saleor GraphQL — Living documentation`). Plan closed (`status: implemented`, `delivered: "2026-12-23"`, `20/20 Done`, project resting).
