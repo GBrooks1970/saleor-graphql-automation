@@ -3,7 +3,7 @@
 ## Gates
 
 npm run audit:ci      # offline lockfile audit: 0 prod vulnerabilities, 0 high/critical full
-npm run lint:kanban   # offline Kanban drift gate via lockfile-pinned portfolio-kanban-generator@1.2.1
+npm run lint:kanban   # offline Kanban drift gate via lockfile-pinned portfolio-kanban-generator@1.4.0
 npm run verify        # full deterministic gate: typecheck, unit, smoke-safety, contract, smoke, api, reports
 
 ## Working norms

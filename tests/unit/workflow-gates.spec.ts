@@ -149,7 +149,7 @@ describe('CI Workflow Supply-Chain & Hygiene Gates (Theme 5 / NC-9)', () => {
     const pkgRaw = fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8');
     assert.doesNotMatch(pkgRaw, /\bnpx\s+(--yes|-y)\b/);
     const pkg = JSON.parse(pkgRaw) as { devDependencies?: Record<string, string> };
-    assert.equal(pkg.devDependencies?.['portfolio-kanban-generator'], '1.2.1');
+    assert.equal(pkg.devDependencies?.['portfolio-kanban-generator'], '1.4.0');
   });
 
   describe('Negative controls (NC-9): workflow hygiene violations must be rejected', () => {
